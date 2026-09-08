@@ -20,43 +20,56 @@ const pool = new Pool({
 });
 
 let tunnelReady = false;
+let tunnelInstance = null;
 
-if (!isProd) {
-    const tunnelOptions = { autoClose: true };
-    const serverOptions = { port: 15432 };
+// Функция создания туннеля (можно вызывать повторно)
+const createSshTunnel = async () => {
+    if (!isProd) {
+        const tunnelOptions = { autoClose: true };
+        const serverOptions = { port: 15432 };
 
-    const sshOptions = {
-        host: process.env.SSH_HOST,
-        port: parseInt(process.env.SSH_PORT || '22'),
-        username: process.env.SSH_USER,
-        privateKey: fs.readFileSync('C:\\Users\\WH-PC\\.ssh\\id_rsa_nopass')
-    };
+        const sshOptions = {
+            host: process.env.SSH_HOST,
+            port: parseInt(process.env.SSH_PORT || '22'),
+            username: process.env.SSH_USER,
+            privateKey: fs.readFileSync('C:\\Users\\WH-PC\\.ssh\\id_rsa_nopass')
+        };
 
-    const forwardOptions = {
-        srcAddr: '127.0.0.1',
-        srcPort: 15432,
-        dstAddr: process.env.DB_INTERNAL_HOST,
-        dstPort: 5432
-    };
+        const forwardOptions = {
+            srcAddr: '127.0.0.1',
+            srcPort: 15432,
+            dstAddr: process.env.DB_INTERNAL_HOST,
+            dstPort: 5432
+        };
 
-    createTunnel(tunnelOptions, serverOptions, sshOptions, forwardOptions)
-        .then(() => {
+        try {
+            tunnelInstance = await createTunnel(tunnelOptions, serverOptions, sshOptions, forwardOptions);
             console.log('🚀 SSH Туннель успешно поднят на 127.0.0.1:15432');
             tunnelReady = true;
-        })
-        .catch((error) => {
+        } catch (error) {
             console.error('❌ Ошибка SSH туннеля:', error);
-            process.exit(1);
-        });
-} else {
-    console.log('✅ Прямое подключение к PostgreSQL (Production)');
-    tunnelReady = true;
-}
+            tunnelReady = false;
+            throw error;
+        }
+    } else {
+        console.log('✅ Прямое подключение к PostgreSQL (Production)');
+        tunnelReady = true;
+    }
+};
+
+// Обработка ошибок пула
+pool.on('error', (err) => {
+    console.error('❌ Ошибка пула PostgreSQL:', err);
+    tunnelReady = false;
+});
+
+// Создаём туннель при запуске
+createSshTunnel();
 
 export default pool;
 
 export const waitForTunnel = () => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
         if (tunnelReady || isProd) {
             resolve();
         } else {
@@ -66,6 +79,18 @@ export const waitForTunnel = () => {
                     resolve();
                 }
             }, 100);
+            
+            // Таймаут 30 секунд
+            setTimeout(() => {
+                clearInterval(checkInterval);
+                reject(new Error('Туннель не готов'));
+            }, 30000);
         }
     });
+};
+
+// Функция переподключения (если нужно)
+export const reconnectTunnel = async () => {
+    tunnelReady = false;
+    await createSshTunnel();
 };
