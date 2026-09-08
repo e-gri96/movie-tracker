@@ -89,7 +89,7 @@
 
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -108,6 +108,13 @@ const form = ref({
 });
 
 const router = useRouter();
+
+onMounted(() => {
+    const token = localStorage.getItem('token');
+    if (token) {
+        isIntro.value = false;
+    }
+});
 
 // Клик по кнопке питания
 const handlePowerClick = () => {
@@ -160,7 +167,6 @@ const handleSubmit = async () => {
 
         localStorage.setItem('token', data.token);
         closeModal();
-        window.location.reload();
     } catch (err: any) {
         error.value = err.message || 'Что-то пошло не так';
     } finally {
