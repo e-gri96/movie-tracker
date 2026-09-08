@@ -20,38 +20,17 @@
                 <span class="power-ring" />
             </button>
 
-            <!-- ФУТУРИСТИЧЕСКИЙ ТАСКБАР (Панель навигации Windows-style) -->
-            <Transition name="taskbar-fade">
-                <div v-if="!isIntro" class="cyber-taskbar">
-                    <div class="taskbar-nav">
-                        <!-- Главная -->
-                        <button class="nav-item" @click="navigateTo('/')">
-                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-                            <span class="nav-text">Главная</span>
-                        </button>
-
-                        <!-- Библиотека -->
-                        <button class="nav-item" @click="navigateTo('/library')">
-                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2-2.5z"/><path d="M6 6h10M6 10h10"/></svg>
-                            <span class="nav-text">Библиотека</span>
-                        </button>
-
-                        <!-- Пообщаться с AI -->
-                        <button class="nav-item" @click="navigateTo('/ai-chat')">
-                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 8V4H8"/>
-                                <rect width="16" height="12" x="4" y="8" rx="2"/>
-                                <path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>
-                            </svg>
-                            <span class="nav-text">Пообщаться с AI</span>
-                        </button>
-
-                        <!-- Форум -->
-                        <button class="nav-item" @click="navigateTo('/forum')">
-                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                            <span class="nav-text">Форум</span>
-                        </button>
-                    </div>
+            <!-- МЕНЮ-ПУЗЫРИ НАВИГАЦИИ -->
+            <Transition name="menu-bubbles">
+                <div v-if="showMenu && !isIntro" class="menu-bubbles">
+                    <button 
+                        v-for="item in menuItems" 
+                        :key="item.path"
+                        class="menu-bubble"
+                        @click="handleMenuClick(item.path)"
+                    >
+                        <span class="bubble-label">{{ item.label }}</span>
+                    </button>
                 </div>
             </Transition>
 
@@ -87,16 +66,18 @@
 
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 const isIntro = ref(true);
 const showModal = ref(false);
+const showMenu = ref(false);
 const loading = ref(false);
 const error = ref('');
 const isLoginMode = ref(true);
+const isAuthenticated = ref(false);
 
 const form = ref({
     login: '',
@@ -107,22 +88,48 @@ const form = ref({
 
 const router = useRouter();
 
-onMounted(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
-        isIntro.value = false;
-    }
-});
+// Пункты меню-пузырей
+const menuItems = [
+    { path: '/', label: 'Главная', icon: '🏠' },
+    { path: '/ai-chat', label: 'AI-чат', icon: '🤖' },
+    { path: 'logout', label: 'Выйти', icon: '🚪' },
+];
+
+// Функция проверки токена
+const checkAuth = () => {
+    isAuthenticated.value = !!localStorage.getItem('token');
+};
 
 // Клик по кнопке питания
 const handlePowerClick = () => {
     if (isIntro.value) {
         // Если мы на интро-экране — переходим на главную
         isIntro.value = false;
+    } else if (isAuthenticated.value) {
+        // Если авторизован — показываем меню-пузыри
+        showMenu.value = !showMenu.value;
     } else {
-        // Если уже на главной — кнопка открывает модалку авторизации
+        // Если не авторизован — показываем модалку
         openModal();
     }
+};
+
+// Обработчик клика по пункту меню
+const handleMenuClick = (path: string) => {
+    showMenu.value = false;
+    
+    if (path === 'logout') {
+        localStorage.removeItem('token');
+        checkAuth();
+        window.location.reload();
+        return;
+    }
+    
+    if (path === '/') {
+        return;
+    }
+    
+    router.push(path);
 };
 
 const openModal = () => {
@@ -164,6 +171,7 @@ const handleSubmit = async () => {
         }
 
         localStorage.setItem('token', data.token);
+        checkAuth(); // ← Обновляем isAuthenticated
         closeModal();
     } catch (err: any) {
         error.value = err.message || 'Что-то пошло не так';
@@ -172,9 +180,32 @@ const handleSubmit = async () => {
     }
 };
 
-const navigateTo = (path: string) => {
-    router.push(path);
+// Закрытие меню при клике вне его
+const handleOutsideClick = (e: MouseEvent) => {
+    if (showMenu.value) {
+        const target = e.target as HTMLElement;
+        if (!target.closest('.menu-bubbles') && !target.closest('.power-btn')) {
+            showMenu.value = false;
+        }
+    }
 };
+
+onMounted(() => {
+    // Проверяем токен при загрузке
+    checkAuth();
+    
+    // Если токен есть — сразу показываем главный экран
+    if (isAuthenticated.value) {
+        isIntro.value = false;
+    }
+    
+    // Слушатель кликов для закрытия меню
+    document.addEventListener('click', handleOutsideClick);
+});
+
+onUnmounted(() => {
+    document.removeEventListener('click', handleOutsideClick);
+});
 </script>
 
 <style scoped>
@@ -479,99 +510,153 @@ const navigateTo = (path: string) => {
     }
 }
 
-
 /* ============================================================
-   ФУТУРИСТИЧЕСКИЙ ТАСКБАР (НИЖНЯЯ ПАНЕЛЬ)
+   МЕНЮ-ПУЗЫРИ НАВИГАЦИИ (ПРОЗРАЧНЫЕ НЕОНОВЫЕ СФЕРЫ)
    ============================================================ */
-.cyber-taskbar {
+.menu-bubbles {
     position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    height: 60px;
-    background: rgba(6, 9, 10, 0.8);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    z-index: 999;
-    
-    /* Тонкая неоновая бирюзовая линия по верхней границе панели */
-    border-top: 1px solid rgba(0, 242, 254, 0.25);
-    box-shadow: 0 -10px 30px rgba(0, 242, 254, 0.03);
-    
+    left: 57px;
+    bottom: 145px; /* Подняли выше над кнопкой */
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    z-index: 998;
+}
+
+.menu-bubble {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-}
-
-/* Контейнер навигации (центрируем элементы как в Win 11) */
-.taskbar-nav {
-    display: flex;
-    gap: 35px;
-    height: 100%;
-    align-items: center;
-}
-
-/* Кнопка навигации */
-.nav-item {
-    background: transparent;
-    border: none;
+    padding: 12px 22px;
+    
+    /* Прозрачный фон с блюром */
+    background: rgba(6, 9, 10, 0.35);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    
+    /* Круглая форма как у ИИ-сферы */
+    border-radius: 30px;
+    
+    /* Неоновая рамка */
+    border: 1.5px solid rgba(0, 242, 254, 0.25);
+    
     cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 16px;
-    border-radius: 6px;
-    color: rgba(0, 242, 254, 0.55); /* Изначально мягкий бирюзовый тон */
-    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+    
+    /* Живое дыхание как у ИИ */
+    animation: bubbleBreath 4s ease-in-out infinite alternate;
+    
+    /* Лёгкое свечение */
+    box-shadow: 0 0 15px rgba(0, 242, 254, 0.08),
+                inset 0 0 15px rgba(0, 242, 254, 0.03);
 }
 
-/* Иконка внутри кнопки */
-.nav-icon {
-    width: 18px;
-    height: 18px;
-    transition: transform 0.3s ease, filter 0.3s ease;
+/* Разная задержка анимации для каждого пузыря */
+.menu-bubble:nth-child(2) {
+    animation-delay: -1.5s;
+}
+.menu-bubble:nth-child(3) {
+    animation-delay: -3s;
 }
 
-/* Лаконичный текст */
-.nav-text {
+.menu-bubble:hover {
+    /* При наведении пузырь разгорается */
+    border-color: rgba(0, 242, 254, 0.7);
+    box-shadow: 0 0 30px rgba(0, 242, 254, 0.2),
+                inset 0 0 20px rgba(0, 242, 254, 0.08);
+    transform: translateX(8px) scale(1.03);
+}
+
+.bubble-label {
     font-size: 13px;
     font-weight: 500;
-    letter-spacing: 0.5px;
+    letter-spacing: 1px;
     text-transform: uppercase;
+    white-space: nowrap;
+    
+    /* Градиентный неоновый текст как у статуса ИИ */
+    background: linear-gradient(
+        90deg, 
+        #00f2fe 0%, 
+        #00f2fe 40%, 
+        #ffffff 50%, 
+        #00f2fe 60%, 
+        #00f2fe 100%
+    );
+    background-size: 200% auto;
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 6px rgba(0, 242, 254, 0.5));
+    animation: textShine 4s linear infinite;
+}
+
+/* Анимация дыхания пузырей */
+@keyframes bubbleBreath {
+    0% {
+        border-color: rgba(0, 242, 254, 0.15);
+        box-shadow: 0 0 15px rgba(0, 242, 254, 0.04),
+                    inset 0 0 15px rgba(0, 242, 254, 0.02);
+    }
+    100% {
+        border-color: rgba(0, 242, 254, 0.4);
+        box-shadow: 0 0 25px rgba(0, 242, 254, 0.12),
+                    inset 0 0 20px rgba(0, 242, 254, 0.05);
+    }
+}
+
+/* Бегущий блик по тексту */
+@keyframes textShine {
+    0% {
+        background-position: 200% center;
+    }
+    100% {
+        background-position: -200% center;
+    }
 }
 
 /* ============================================================
-   ИНТЕРАКТИВНОСТЬ И НЕОНОВЫЕ ХОВЕРЫ ДЛЯ ТАСКБАРА
+   АНИМАЦИЯ ПОЯВЛЕНИЯ ПУЗЫРЕЙ
    ============================================================ */
-.nav-item:hover {
-    /* При наведении текст и иконка наливаются белым неоном */
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.03);
+.menu-bubbles-enter-active {
+    transition: all 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.nav-item:hover .nav-icon {
-    transform: translateY(-2px); /* Легкий интерактивный подскок иконки */
-    /* Бирюзовое свечение вокруг белой иконки */
-    filter: drop-shadow(0 0 5px #00f2fe);
+.menu-bubbles-leave-active {
+    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* Эффект нажатия на элемент меню */
-.nav-item:active {
-    transform: scale(0.96);
-}
-
-/* ============================================================
-   ПЛАВНОЕ ПОЯВЛЕНИЕ ПАНЕЛИ ИЗ-ЗА ЭКРАНА (Vue ТРАНЗИШЕН)
-   ============================================================ */
-.taskbar-fade-enter-active {
-    /* Таскбар выезжает снизу за 1.5 секунды, плавно замедляясь */
-    transition: transform 1.5s cubic-bezier(0.2, 0.8, 0.2, 1),
-                opacity 1.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.taskbar-fade-enter-from {
+.menu-bubbles-enter-from,
+.menu-bubbles-leave-to {
     opacity: 0;
-    transform: translateY(100%); /* Начинает движение полностью скрытым внизу */
+    transform: translateY(15px);
+}
+
+/* Каскадное появление пузырей */
+.menu-bubbles-enter-active .menu-bubble {
+    animation: bubbleAppear 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.menu-bubbles-enter-active .menu-bubble:nth-child(1) {
+    animation-delay: 0s;
+}
+.menu-bubbles-enter-active .menu-bubble:nth-child(2) {
+    animation-delay: 0.08s;
+}
+.menu-bubbles-enter-active .menu-bubble:nth-child(3) {
+    animation-delay: 0.16s;
+}
+
+@keyframes bubbleAppear {
+    0% {
+        opacity: 0;
+        transform: translateY(20px) scale(0.9);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 </style>
