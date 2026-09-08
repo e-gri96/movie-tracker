@@ -1,90 +1,66 @@
 <template>
     <div class="main-page" :class="{ 'is-intro': isIntro }">
-        <!-- КИБЕР-СЕТКА -->
+
+        <!-- КИБЕР-СЕТКА НА ИНТРО-ЭКРАНЕ -->
         <Transition name="grid-wave">
             <div v-if="isIntro" class="cyber-grid" />
         </Transition>
 
-        <!-- ТЕКСТ ПОДСКАЗКА -->
+        <!-- Текст-подсказка на интро-экране -->
         <Transition name="fade">
             <div v-if="isIntro" class="intro-title">
                 Нажмите для запуска системы
             </div>
         </Transition>
 
-        <!-- ============================================= -->
-        <!-- КНОПКА ПИТАНИЯ + ВЕЕР (ОСТАЁТСЯ ЗДЕСЬ) -->
-        <!-- ============================================= -->
-        <div class="fan-menu-container" :class="{ 'intro-centered': isIntro }">
-            <button 
-                class="power-btn" 
-                :class="{ 'is-active': showMenu }"
-                @click="handlePowerClick"
-            >
-                <svg class="power-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <!-- Единая кнопка питания -->
+            <button class="power-btn" @click="handlePowerClick">
+                <svg class="power-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                     <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
                     <line x1="12" y1="2" x2="12" y2="12" />
                 </svg>
                 <span class="power-ring" />
             </button>
 
-            <!-- ВЕЕРНЫЕ ПУНКТЫ -->
-            <TransitionGroup name="fan">
-                <button
-                    v-for="(item, index) in allItems"
-                    v-show="showMenu && !isIntro"
-                    :key="item.path"
-                    class="fan-item"
-                    :class="{ active: showMenu }"
-                    :style="getFanStyle(index)"
-                    @click="navigateTo(item.path)"
-                >
-                    <span class="fan-item-icon">{{ item.icon }}</span>
-                    <span class="fan-item-label">{{ item.label }}</span>
-                    <span class="fan-item-glow" />
-                </button>
-            </TransitionGroup>
-        </div>
+            <!-- ФУТУРИСТИЧЕСКИЙ ТАСКБАР (Панель навигации Windows-style) -->
+            <Transition name="taskbar-fade">
+                <div v-if="!isIntro" class="cyber-taskbar">
+                    <div class="taskbar-nav">
+                        <!-- Главная -->
+                        <button class="nav-item" @click="navigateTo('/')">
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                            <span class="nav-text">Главная</span>
+                        </button>
 
-        <!-- ТАСКБАР -->
-        <Transition name="taskbar-fade">
-            <div v-if="!isIntro" class="cyber-taskbar">
-                <div class="taskbar-nav">
-                    <button class="nav-item" @click="navigateTo('/')">
-                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                            <polyline points="9 22 9 12 15 12 15 22"/>
-                        </svg>
-                        <span class="nav-text">Главная</span>
-                    </button>
-                    <button class="nav-item" @click="navigateTo('/library')">
-                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2-2.5z"/>
-                            <path d="M6 6h10M6 10h10"/>
-                        </svg>
-                        <span class="nav-text">Библиотека</span>
-                    </button>
-                    <button class="nav-item" @click="navigateTo('/ai-chat')">
-                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M12 8V4H8"/>
-                            <rect width="16" height="12" x="4" y="8" rx="2"/>
-                            <path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>
-                        </svg>
-                        <span class="nav-text">AI-чат</span>
-                    </button>
-                    <button class="nav-item" @click="navigateTo('/forum')">
-                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                        </svg>
-                        <span class="nav-text">Форум</span>
-                    </button>
+                        <!-- Библиотека -->
+                        <button class="nav-item" @click="navigateTo('/library')">
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2-2.5z"/><path d="M6 6h10M6 10h10"/></svg>
+                            <span class="nav-text">Библиотека</span>
+                        </button>
+
+                        <!-- Пообщаться с AI -->
+                        <button class="nav-item" @click="navigateTo('/ai-chat')">
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 8V4H8"/>
+                                <rect width="16" height="12" x="4" y="8" rx="2"/>
+                                <path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>
+                            </svg>
+                            <span class="nav-text">Пообщаться с AI</span>
+                        </button>
+
+                        <!-- Форум -->
+                        <button class="nav-item" @click="navigateTo('/forum')">
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                            <span class="nav-text">Форум</span>
+                        </button>
+                    </div>
                 </div>
-            </div>
-        </Transition>
+            </Transition>
 
-        <!-- МОДАЛКА -->
+
+        <!-- Модальное окно (доступно только после входа на главную) -->
         <Transition name="modal">
-            <div v-if="showModal" class="modal-overlay" @click.self="closeModal">
+            <div v-if="showModal && !isIntro" class="modal-overlay" @click.self="closeModal">
                 <div class="modal">
                     <button class="modal-close" @click="closeModal">✕</button>
                     <h2 class="modal-title">{{ isLoginMode ? 'Авторизация' : 'Регистрация' }}</h2>
@@ -111,17 +87,14 @@
     </div>
 </template>
 
+
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
+import { ref } from 'vue';
+import { useRouter } from 'vue-router';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
-// =============================================
-// СОСТОЯНИЕ
-// =============================================
 const isIntro = ref(true);
-const showMenu = ref(false);
 const showModal = ref(false);
 const loading = ref(false);
 const error = ref('');
@@ -135,82 +108,18 @@ const form = ref({
 });
 
 const router = useRouter();
-const route = useRoute();
-const isAuthenticated = computed(() => !!localStorage.getItem('token'));
 
-// =============================================
-// ПУНКТЫ МЕНЮ
-// =============================================
-const menuItems = [
-    { path: '/', label: 'Главная', icon: '🏠' },
-    { path: '/library', label: 'Библиотека', icon: '📚' },
-    { path: '/ai-chat', label: 'AI-чат', icon: '🤖' },
-    { path: '/forum', label: 'Форум', icon: '💬' },
-];
-
-const allItems = computed(() => {
-    const items = [...menuItems];
-    if (isAuthenticated.value) {
-        items.push({ path: 'logout', label: 'Выйти', icon: '🚪' });
-    }
-    return items;
-});
-
-// =============================================
-// ВЕЕРНАЯ МАТЕМАТИКА
-// =============================================
-const getFanStyle = (index: number) => {
-    const total = allItems.value.length;
-    // Угол от -60° до +60° (120° веер)
-    const angle = -60 + (index / (total - 1)) * 120;
-    // Радиус разлёта
-    const radius = 140;
-
-    const rad = (angle * Math.PI) / 180;
-    const x = Math.sin(rad) * radius;
-    const y = -Math.cos(rad) * radius;
-
-    return {
-        '--fan-x': `${x}px`,
-        '--fan-y': `${y}px`,
-        '--fan-delay': `${index * 50}ms`,
-        '--fan-rotate': `${angle}deg`,
-    };
-};
-
-// =============================================
-// УПРАВЛЕНИЕ
-// =============================================
+// Клик по кнопке питания
 const handlePowerClick = () => {
     if (isIntro.value) {
-        // ЗАВЕРШАЕМ ИНТРО
+        // Если мы на интро-экране — переходим на главную
         isIntro.value = false;
-        return;
-    }
-    // ИНАЧЕ ТОГГЛИМ МЕНЮ
-    showMenu.value = !showMenu.value;
-};
-
-const navigateTo = (path: string) => {
-    showMenu.value = false;
-
-    if (path === 'logout') {
-        localStorage.removeItem('token');
-        router.push('/');
-        return;
-    }
-
-    if (path !== '/' && !isAuthenticated.value) {
+    } else {
+        // Если уже на главной — кнопка открывает модалку авторизации
         openModal();
-        return;
     }
-
-    router.push(path);
 };
 
-// =============================================
-// АВТОРИЗАЦИЯ
-// =============================================
 const openModal = () => {
     showModal.value = true;
     error.value = '';
@@ -251,12 +160,7 @@ const handleSubmit = async () => {
 
         localStorage.setItem('token', data.token);
         closeModal();
-        
-        if (router.currentRoute.value.path === '/') {
-            window.location.reload();
-        } else {
-            router.push('/');
-        }
+        window.location.reload();
     } catch (err: any) {
         error.value = err.message || 'Что-то пошло не так';
     } finally {
@@ -264,23 +168,9 @@ const handleSubmit = async () => {
     }
 };
 
-// =============================================
-// ЗАКРЫТИЕ ПО КЛИКУ ВНЕ
-// =============================================
-const handleClickOutside = (event: MouseEvent) => {
-    const target = event.target as HTMLElement;
-    if (!target.closest('.fan-menu-container') && !target.closest('.power-btn')) {
-        showMenu.value = false;
-    }
+const navigateTo = (path: string) => {
+    router.push(path);
 };
-
-onMounted(() => {
-    document.addEventListener('click', handleClickOutside);
-});
-
-onUnmounted(() => {
-    document.removeEventListener('click', handleClickOutside);
-});
 </script>
 
 <style scoped>
@@ -672,154 +562,6 @@ onUnmounted(() => {
 .taskbar-fade-enter-from {
     opacity: 0;
     transform: translateY(100%); /* Начинает движение полностью скрытым внизу */
-}
-
-
-/* ============================================================
-   ВЕЕРНОЕ МЕНЮ - ПРАВИЛЬНЫЕ СТИЛИ
-   ============================================================ */
-
-/* Контейнер - точка привязки для веера */
-.fan-menu-container {
-    position: fixed;
-    bottom: 30px;
-    left: 30px;
-    z-index: 9999;
-}
-
-/* Кнопка питания */
-.power-btn {
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    background: rgba(6, 9, 10, 0.85);
-    backdrop-filter: blur(12px);
-    border: 1.5px solid rgba(0, 242, 254, 0.25);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-    z-index: 10;
-}
-
-.power-btn:hover {
-    border-color: rgba(0, 242, 254, 0.6);
-    box-shadow: 0 0 30px rgba(0, 242, 254, 0.15);
-    transform: scale(1.05);
-}
-
-.power-btn.is-active {
-    border-color: rgba(0, 242, 254, 0.8);
-    box-shadow: 0 0 40px rgba(0, 242, 254, 0.25);
-    transform: rotate(90deg);
-}
-
-.power-icon {
-    width: 24px;
-    height: 24px;
-    color: rgba(240, 252, 253, 0.8);
-    filter: drop-shadow(0 0 6px rgba(0, 242, 254, 0.3));
-    transition: all 0.4s ease;
-}
-
-.power-btn.is-active .power-icon {
-    color: #00f2fe;
-    filter: drop-shadow(0 0 12px rgba(0, 242, 254, 0.6));
-}
-
-/* ============================================================
-   ВЕЕРНЫЕ ПУНКТЫ - ГЛАВНАЯ МАГИЯ
-   ============================================================ */
-.fan-item {
-    position: absolute;
-    bottom: 28px;
-    left: 28px;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: rgba(6, 9, 10, 0.9);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(0, 242, 254, 0.15);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-    opacity: 0;
-    transform: translate(0, 0) scale(0) rotate(0deg);
-    pointer-events: none;
-    
-    /* CSS-переменные для позиции */
-    --fan-x: 0px;
-    --fan-y: 0px;
-    --fan-delay: 0ms;
-    --fan-rotate: 0deg;
-}
-
-/* АКТИВНОЕ СОСТОЯНИЕ - ПУНКТЫ ВЫЛЕТАЮТ ПО ДУГЕ */
-.fan-item.active {
-    opacity: 1;
-    transform: translate(var(--fan-x), var(--fan-y)) scale(1) rotate(var(--fan-rotate));
-    pointer-events: auto;
-    transition-delay: var(--fan-delay);
-}
-
-/* ============================================================
-   ХОВЕРЫ ВЕЕРНЫХ ПУНКТОВ
-   ============================================================ */
-.fan-item:hover {
-    border-color: rgba(0, 242, 254, 0.6);
-    box-shadow: 0 0 30px rgba(0, 242, 254, 0.2);
-    transform: translate(var(--fan-x), var(--fan-y)) scale(1.15) rotate(var(--fan-rotate));
-}
-
-.fan-item-icon {
-    font-size: 20px;
-    transition: transform 0.2s ease;
-    position: relative;
-    z-index: 2;
-}
-
-.fan-item-label {
-    position: absolute;
-    right: -80px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.6);
-    background: rgba(6, 9, 10, 0.8);
-    backdrop-filter: blur(8px);
-    padding: 4px 10px;
-    border-radius: 4px;
-    border: 1px solid rgba(0, 242, 254, 0.1);
-    opacity: 0;
-    transition: all 0.2s ease;
-    white-space: nowrap;
-    pointer-events: none;
-}
-
-.fan-item:hover .fan-item-label {
-    opacity: 1;
-    right: -90px;
-    border-color: rgba(0, 242, 254, 0.3);
-    color: #fff;
-}
-
-.fan-item-glow {
-    position: absolute;
-    inset: -2px;
-    border-radius: 50%;
-    background: radial-gradient(circle at center, rgba(0, 242, 254, 0.1), transparent 70%);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-}
-
-.fan-item:hover .fan-item-glow {
-    opacity: 1;
 }
 
 </style>
