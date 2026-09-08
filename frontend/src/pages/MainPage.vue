@@ -12,7 +12,14 @@
         </Transition>
 
         <!-- Единая кнопка питания -->
-            <button class="power-btn" @click="handlePowerClick">
+            <button 
+                class="power-btn" 
+                :class="{ 
+                    'is-unauthorized': !isIntro && !isAuthenticated,
+                    'just-authorized': justAuthorized
+                }" 
+                @click="handlePowerClick"
+            >
                 <svg class="power-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                     <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
                     <line x1="12" y1="2" x2="12" y2="12" />
@@ -78,6 +85,7 @@ const loading = ref(false);
 const error = ref('');
 const isLoginMode = ref(true);
 const isAuthenticated = ref(false);
+const justAuthorized = ref(false);
 
 const form = ref({
     login: '',
@@ -175,12 +183,17 @@ const handleSubmit = async () => {
 
         localStorage.setItem('token', data.token);
         checkAuth(); // ← Обновляем isAuthenticated
+        justAuthorized.value = true;
         form.value.login = '';
         form.value.password = '';
         form.value.secret_question = '';
         form.value.secret_answer = '';
 
         closeModal();
+
+        setTimeout(() => {
+            justAuthorized.value = false;
+        }, 3500);
 
         await nextTick();
         form.value.login = '';
@@ -288,11 +301,8 @@ onUnmounted(() => {
    ============================================================ */
 .power-btn {
     position: absolute;
-    /* Кнопка ВСЕГДА инициализируется в центре экрана */
     top: 50%;
     left: 50%;
-    
-    /* Фиксируем базовый размер маленькой кнопки */
     width: 64px;
     height: 64px;
     border-radius: 50%;
@@ -304,16 +314,13 @@ onUnmounted(() => {
     align-items: center;
     justify-content: center;
     z-index: 9999;
-
-    /* Смещаем ее из центра в левый нижний угол:
-       -50vw + 40px (отступ слева) + 32px (половина ширины кнопки) = -50vw + 72px
-       50vh - 40px (отступ снизу) - 32px (половина высоты кнопки) = 50vh - 72px */
+    
     transform: translate(calc(-50vw + 57px), calc(50vh - 102px)) scale(1);
     
-    /* Анимируем только transform для идеальной плавности без прыжков */
+    /* ЗАМЕДЛЯЕМ ПЕРЕХОД ЦВЕТА ДО 2 СЕКУНД */
     transition: transform 2.5s cubic-bezier(0.2, 0.8, 0.2, 1),
-                border-color 0.5s ease,
-                box-shadow 0.5s ease;
+                border-color 2s cubic-bezier(0.25, 1, 0.5, 1),
+                box-shadow 2s cubic-bezier(0.25, 1, 0.5, 1);
                 
     animation: powerSuperSoftBreath 8s cubic-bezier(0.25, 1, 0.5, 1) infinite alternate;
 }
@@ -388,6 +395,82 @@ onUnmounted(() => {
     100% {
         box-shadow: 0 0 35px rgba(0, 242, 254, 0.1), 0 0 70px rgba(0, 242, 254, 0.04);
         border-color: rgba(0, 242, 254, 0.3);
+    }
+}
+
+/* ============================================================
+   КРАСНОЕ СОСТОЯНИЕ КНОПКИ (НЕАВТОРИЗОВАННЫЙ ПОЛЬЗОВАТЕЛЬ)
+   ============================================================ */
+/* Красное состояние */
+.power-btn.is-unauthorized {
+    border-color: rgba(255, 0, 85, 0.4);
+    animation: powerRedBreath 8s cubic-bezier(0.25, 1, 0.5, 1) infinite alternate;
+}
+
+.power-btn.just-authorized {
+    animation: authPulse 3.5s cubic-bezier(0.25, 1, 0.5, 1);
+    border-color: rgba(0, 242, 254, 0.9);
+    box-shadow: 0 0 50px rgba(0, 242, 254, 0.5),
+                0 0 100px rgba(0, 242, 254, 0.2),
+                inset 0 0 30px rgba(0, 242, 254, 0.3);
+}
+
+@keyframes authPulse {
+    0% {
+        /* Начало: кнопка ещё красная */
+        box-shadow: 0 0 20px rgba(255, 0, 85, 0.3),
+                    0 0 40px rgba(255, 0, 85, 0.1);
+    }
+    20% {
+        /* Резкий всплеск неона */
+        box-shadow: 0 0 70px rgba(0, 242, 254, 0.9),
+                    0 0 150px rgba(0, 242, 254, 0.4),
+                    inset 0 0 40px rgba(0, 242, 254, 0.5);
+        border-color: rgba(0, 242, 254, 1);
+    }
+    60% {
+        /* Плавное затухание */
+        box-shadow: 0 0 35px rgba(0, 242, 254, 0.3),
+                    0 0 70px rgba(0, 242, 254, 0.1);
+        border-color: rgba(0, 242, 254, 0.5);
+    }
+    100% {
+        /* Возврат к спокойному неону */
+        box-shadow: 0 0 20px rgba(0, 242, 254, 0.03),
+                    0 0 40px rgba(0, 242, 254, 0.01);
+        border-color: rgba(0, 242, 254, 0.2);
+    }
+}
+
+/* При наведении на красную кнопку */
+.power-btn.is-unauthorized:hover {
+    border-color: rgba(255, 0, 85, 0.8);
+    box-shadow: 0 0 35px rgba(255, 0, 85, 0.3),
+                inset 0 0 15px rgba(255, 255, 255, 0.08);
+}
+
+.power-btn.is-unauthorized:hover .power-icon {
+    color: #ffffff;
+    filter: drop-shadow(0 0 6px rgba(255, 0, 85, 0.8))
+            drop-shadow(0 0 16px rgba(255, 0, 85, 0.4));
+}
+
+/* Иконка в красном состоянии */
+.power-btn.is-unauthorized .power-icon {
+    color: rgba(255, 255, 255, 0.85);
+    filter: drop-shadow(0 0 4px rgba(255, 0, 85, 0.5))
+            drop-shadow(0 0 10px rgba(255, 0, 85, 0.2));
+}
+
+/* Дыхание красной кнопки */
+@keyframes powerRedBreath {
+    0% {
+        box-shadow: 0 0 20px rgba(255, 0, 85, 0.03), 0 0 40px rgba(255, 0, 85, 0.01);
+        border-color: rgba(255, 0, 85, 0.2);
+    }
+    100% {
+        box-shadow: 0 0 35px rgba(255, 0, 85, 0.1), 0 0 70px rgba(255, 0, 85, 0.04);
+        border-color: rgba(255, 0, 85, 0.5);
     }
 }
 
