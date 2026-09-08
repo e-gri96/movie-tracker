@@ -25,7 +25,7 @@ let tunnelInstance = null;
 // Функция создания туннеля (можно вызывать повторно)
 const createSshTunnel = async () => {
     if (!isProd) {
-        const tunnelOptions = { autoClose: true };
+        const tunnelOptions = {};
         const serverOptions = { port: 15432 };
 
         const sshOptions = {
