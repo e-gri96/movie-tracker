@@ -71,7 +71,7 @@ import { useRouter } from 'vue-router';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
-const isIntro = ref(true);
+const isIntro = ref(!localStorage.getItem('token'));
 const showModal = ref(false);
 const showMenu = ref(false);
 const loading = ref(false);
