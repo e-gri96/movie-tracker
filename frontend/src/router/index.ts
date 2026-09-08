@@ -7,12 +7,12 @@ const routes = [
         path: '/',
         name: 'Main',
         component: MainPage,
-        meta: { requiresAuth: true },
     },
     {
       path: '/ai-chat',
       name: 'ai-chat',
-      component: AiChatView // Привязываем компонент к адресу
+      component: AiChatView, // Привязываем компонент к адресу
+      meta: { requiresAuth: true }
     },
 ];
 
