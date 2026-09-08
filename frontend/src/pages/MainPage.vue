@@ -2,9 +2,7 @@
     <div class="main-page" :class="{ 'is-intro': isIntro }">
 
         <!-- КИБЕР-СЕТКА НА ИНТРО-ЭКРАНЕ -->
-        <Transition name="grid-wave">
-            <div v-if="isIntro" class="cyber-grid" />
-        </Transition>
+        <div class="cyber-grid" :class="{ 'grid-exit': !isIntro }" />
 
         <!-- Текст-подсказка на интро-экране -->
         <Transition name="fade">
@@ -402,20 +400,34 @@ const navigateTo = (path: string) => {
     z-index: 1;
     pointer-events: none;
     
-    /* Идеально стабильное цельное полотно без сдвигов */
     background-image: 
         linear-gradient(to right, rgba(0, 242, 254, 0.07) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(0, 242, 254, 0.07) 1px, transparent 1px);
     background-size: 50px 50px;
     background-position: center center;
     
-    /* Маска, размер прозрачной зоны в которой управляется нашей переменной --wave-radius.
-       В покое центр черный (видимый), а края мягко затухают (виньетка) */
     mask-image: radial-gradient(circle at center, transparent var(--wave-radius), black calc(var(--wave-radius) + 20%), black 40%, transparent 85%);
     -webkit-mask-image: radial-gradient(circle at center, transparent var(--wave-radius), black calc(var(--wave-radius) + 20%), black 40%, transparent 85%);
     
     animation: gridAnimateUp 14s linear infinite;
     will-change: mask-image, opacity;
+    
+    /* ВАЖНО: Синхронизируем с кнопкой */
+    transition: --wave-radius 4.5s cubic-bezier(0.25, 1, 0.5, 1),
+                opacity 4.5s cubic-bezier(0.25, 1, 0.5, 1),
+                box-shadow 4.5s cubic-bezier(0.25, 1, 0.5, 1),
+                filter 4.5s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.cyber-grid.grid-exit {
+    --wave-radius: 100%;
+    opacity: 0;
+    box-shadow: inset 0 0 100px rgba(0, 242, 254, 0.85),
+                inset 0 0 40px rgba(0, 242, 254, 0.5);
+    filter: drop-shadow(0 0 10px rgba(0, 242, 254, 0.9));
+    
+    animation: gridAnimateUp 14s linear infinite,
+               edgeBurnSlow 4.5s cubic-bezier(0.25, 1, 0.4, 1) forwards;
 }
 
 /* Бесконечный фоновый подъем в покое */
@@ -448,26 +460,18 @@ const navigateTo = (path: string) => {
         opacity: 1;
         box-shadow: inset 0 0 0px rgba(0, 242, 254, 0);
     }
-    /* ФАЗА 1 (С 0 до 1.8 секунды): Сетка плавно смывается из центра, 
-       а по краям экрана неторопливо и густо разгорается бирюзовое пламя.
-       Оно достигает пика и замирает на экране */
     40% {
         opacity: 1;
-        /* Максимально плотное неоновое облако по периметру */
         box-shadow: inset 0 0 100px rgba(0, 242, 254, 0.85),
                     inset 0 0 40px rgba(0, 242, 254, 0.5);
         filter: drop-shadow(0 0 10px rgba(0, 242, 254, 0.9));
     }
-    /* ФАЗА 2 (С 1.8 до 3.2 секунд): Пожар удерживает свою силу, 
-       пока кнопка паркуется в углу, а затем начинает медленно остывать */
     70% {
         opacity: 0.7;
         box-shadow: inset 0 0 60px rgba(0, 242, 254, 0.4),
                     inset 0 0 25px rgba(0, 242, 254, 0.2);
         filter: drop-shadow(0 0 5px rgba(0, 242, 254, 0.4));
     }
-    /* ФАЗА 3 (С 3.2 до 4.5 секунд): Финальное, очень ленивое 
-       растворение остатков свечения в полной темноте */
     100% {
         opacity: 0;
         box-shadow: inset 0 0 0px rgba(0, 242, 254, 0);
