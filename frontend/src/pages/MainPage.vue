@@ -66,7 +66,7 @@
 
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -139,7 +139,10 @@ const openModal = () => {
 
 const closeModal = () => {
     showModal.value = false;
-    form.value = { login: '', password: '', secret_question: '', secret_answer: '' };
+    form.value.login = '';
+    form.value.password = '';
+    form.value.secret_question = '';
+    form.value.secret_answer = '';
     error.value = '';
 };
 
@@ -172,7 +175,18 @@ const handleSubmit = async () => {
 
         localStorage.setItem('token', data.token);
         checkAuth(); // ← Обновляем isAuthenticated
+        form.value.login = '';
+        form.value.password = '';
+        form.value.secret_question = '';
+        form.value.secret_answer = '';
+
         closeModal();
+
+        await nextTick();
+        form.value.login = '';
+        form.value.password = '';
+        form.value.secret_question = '';
+        form.value.secret_answer = '';
     } catch (err: any) {
         error.value = err.message || 'Что-то пошло не так';
     } finally {
@@ -193,6 +207,12 @@ const handleOutsideClick = (e: MouseEvent) => {
 onMounted(() => {
     // Проверяем токен при загрузке
     checkAuth();
+
+    // Очищаем форму при загрузке (на случай автозаполнения браузера)
+    form.value.login = '';
+    form.value.password = '';
+    form.value.secret_question = '';
+    form.value.secret_answer = '';
     
     // Если токен есть — сразу показываем главный экран
     if (isAuthenticated.value) {
