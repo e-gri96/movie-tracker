@@ -1,23 +1,10 @@
 <template>
     <!-- Добавили слушатель движения мыши @mousemove -->
-    <div class="ai-room-page" @mousemove="handleMouseMove">
+    <div class="ai-room-page" @mousemove="handleMouseMove" @wheel.prevent="handleWheel">
         <!-- ФОНОВЫЕ ПАРЯЩИЕ ЦИФРОВЫЕ ЧАСТИЦЫ -->
         <div class="cyber-dust-container">
             <span v-for="n in 18" :key="n" class="dust-particle" :style="getRandomDustStyle(n)" />
         </div>
-
-        <!-- КАНВАС ДЛЯ НЕОНОВЫХ СВЯЗЕЙ -->
-        <svg class="ai-connections-svg">
-            <line 
-                v-for="(line, index) in connectionLines" 
-                :key="index"
-                :x1="line.x1" 
-                :y1="line.y1" 
-                :x2="line.x2" 
-                :y2="line.y2"
-                :class="line.role === 'user' ? 'line-user' : 'line-assistant'"
-            />
-        </svg>
 
         <!-- ЦЕНТРАЛЬНАЯ ГОЛОГРАФИЧЕСКАЯ СФЕРА ИИ (Добавлены динамические стили :style) -->
         <div 
@@ -52,21 +39,27 @@
         </div>
 
         <!-- ПРОСТРАНСТВО ПАРЯЩИХ НОД -->
-        <div class="nodes-space">
-            <div 
-                v-for="(node, index) in activeNodes" 
-                :key="index"
-                ref="nodeRefs"
-                class="ai-node"
-                :class="node.role === 'user' ? 'node-user' : 'node-assistant'"
-                :style="{ top: node.y + 'px', left: node.x + 'px' }"
-            >
-                <div class="node-glass">
-                    <span class="node-tag">{{ node.role === 'user' ? 'YOU' : 'AI_ASSISTANT' }}</span>
-                    <p class="node-content">{{ node.content }}</p>
-                </div>
-                <div class="node-anchor" />
+        <div 
+            v-for="(node, index) in activeNodes" 
+            :key="index"
+            ref="nodeRefs"
+            class="ai-node"
+            :class="[
+                node.role === 'user' ? 'node-user' : 'node-assistant',
+                { 'is-dragging': draggedNodeIndex === index }
+            ]"
+            :style="{ 
+                transform: `translate3d(calc(-50% + ${node.x}px), calc(-50% + ${node.y}px), ${node.z}px) scale(${node.scale})`,
+                opacity: node.opacity,
+                cursor: isDragging ? 'grabbing' : 'grab'
+            }"
+            @mousedown="startDrag($event, index)"
+        >
+            <div class="node-glass">
+                <span class="node-tag">{{ node.role === 'user' ? 'YOU' : 'AI_ASSISTANT' }}</span>
+                <p class="node-content">{{ node.content }}</p>
             </div>
+            <div class="node-anchor" />
         </div>
 
         <!-- СИСТЕМНАЯ СТРОКА ВВОДА -->
@@ -106,6 +99,15 @@ const aiError = ref('');
 const chatHistory = ref<ChatMessage[]>([]);
 const aiThinkingText = ref('');
 
+// Состояние для перетаскивания
+const draggedNodeIndex = ref<number | null>(null);
+const dragOffset = ref({ x: 0, y: 0 });
+const isDragging = ref(false);
+
+// Состояние скролла и перспективы
+const scrollOffset = ref(0);
+const maxScrollDepth = computed(() => 5000); 
+
 const defaultStatuses = [
     'СИНХРОНИЗАЦИЯ_КИНЕМАТОГРАФИЧЕСКОЙ_МАТРИЦЫ...',
     'ЯДРО_ИИ_АКТИВНО // ГОТОВ_К_ПОДБОРУ_РЕКОМЕНДАЦИЙ',
@@ -123,23 +125,14 @@ interface LiveNode {
     content: string;
     x: number;
     y: number;
+    z: number;
+    scale: number;
+    opacity: number;
 }
 const activeNodes = ref<LiveNode[]>([]);
 
-// Новые интерфейсы и рефы для лазерных нитей
-interface ConnectionLine {
-    x1: number;
-    y1: number;
-    x2: number;
-    y2: number;
-    role: 'user' | 'assistant';
-}
-const connectionLines = ref<ConnectionLine[]>([]);
-
 const coreRef = ref<HTMLElement | null>(null);
 const nodeRefs = ref<HTMLElement[]>([]);
-
-let animationFrameId: number;
 
 // Реактивные переменные для слежения за мышью
 const coreOffset = ref({ x: 0, y: 0 });
@@ -170,74 +163,32 @@ const startStatusTicker = () => {
     }, 7000);
 };
 
-// Расчет координат нитей между ядром и нодами
-const updateLines = () => {
-    if (!coreRef.value || nodeRefs.value.length === 0) {
-        connectionLines.value = [];
-        return;
-    }
-
-    // Находим точный центр сферы ИИ на экране
-    const coreRect = coreRef.value.getBoundingClientRect();
-    const coreX = coreRect.left + coreRect.width / 2;
-    const coreY = coreRect.top + 60; // 60px — это половина высоты орбиты сферы
-
-    const lines: ConnectionLine[] = [];
-
-    // Высчитываем координаты для каждой ноды с учетом их текущего положения (и анимации парения)
-    nodeRefs.value.forEach((nodeEl, index) => {
-        const nodeData = activeNodes.value[index];
-        if (!nodeEl || !nodeData) return;
-
-        const nodeRect = nodeEl.getBoundingClientRect();
-        
-        // Нить тянется к центру края ноды (правому для юзера, левому для ИИ)
-        const nodeX = nodeData.role === 'user' ? nodeRect.right : nodeRect.left;
-        const nodeY = nodeRect.top + nodeRect.height / 2;
-
-        lines.push({
-            x1: coreX,
-            y1: coreY,
-            x2: nodeX,
-            y2: nodeY,
-            role: nodeData.role
-        });
-    });
-
-    connectionLines.value = lines;
-};
-
-// Цикл анимации, чтобы нити плавно двигались в такт покачиванию нод
-const startLineTicker = () => {
-    updateLines();
-    animationFrameId = requestAnimationFrame(startLineTicker);
-};
 
 onMounted(() => {
-    startLineTicker();
     startStatusTicker();
-    window.addEventListener('resize', updateLines);
 });
 
 onUnmounted(() => {
-    cancelAnimationFrame(animationFrameId);
     clearInterval(statusIntervalId);
-    window.removeEventListener('resize', updateLines);
+
+    // Очищаем слушатели перетаскивания
+    document.removeEventListener('mousemove', onDrag);
+    document.removeEventListener('mouseup', stopDrag);
 });
 
-const generateNodeCoordinates = (role: 'user' | 'assistant') => {
-    const centerX = window.innerWidth / 2;
-    const centerY = window.innerHeight / 2 - 50;
+const generateNodeCoordinates = (role: 'user' | 'assistant', index: number) => {
+    const innerWidth = window.innerWidth;
+    const innerHeight = window.innerHeight;
+    const xOffset = Math.min(240, innerWidth * 0.18); 
     
-    const angle = role === 'user' 
-        ? (Math.random() * (Math.PI * 0.8)) + Math.PI * 0.6 // Смещено строго влево
-        : (Math.random() * (Math.PI * 0.8)) - Math.PI * 0.4; // Смещено строго вправо
-
-    const radius = 220 + Math.random() * 120;
-
     return {
-        x: centerX + Math.cos(angle) * radius - 130,
-        y: centerY + Math.sin(angle) * radius - 50
+        // Сразу задаем нужную сторону по X
+        x: role === 'user' ? -xOffset : xOffset,
+        // СТАРТ СНИЗУ: у самой зоны ввода (переводим в относительные координаты от центра)
+        y: (innerHeight - 190) - innerHeight / 2, 
+        z: 0,
+        scale: 0.7,   // Начинаем с чуть уменьшенного размера (эффект масштабирования)
+        opacity: 0    // Полностью прозрачные в первый миг
     };
 };
 
@@ -322,15 +273,22 @@ const handleSendMessage = async () => {
     // Сбрасываем старые рефы элементов перед рендерингом новых
     nodeRefs.value = [];
 
-    const userCoords = generateNodeCoordinates('user');
-    activeNodes.value.push({
-        role: 'user',
-        content: currentText,
-        x: userCoords.x,
-        y: userCoords.y
-    });
+    const userIndex = activeNodes.value.length;
+    const userCoords = generateNodeCoordinates('user', userIndex);
+activeNodes.value.push({
+    role: 'user',
+    content: currentText,
+    x: userCoords.x,
+    y: userCoords.y,
+    z: userCoords.z, 
+    scale: userCoords.scale,
+    opacity: userCoords.opacity
+});
 
     await nextTick();
+    setTimeout(() => {
+    updateNodesPositions();
+}, 50); 
 
     try {
         const aiReply = await sendChatMessage(currentText, chatHistory.value, (chunk) => {
@@ -340,15 +298,22 @@ const handleSendMessage = async () => {
         chatHistory.value.push({ role: 'user', content: currentText });
         chatHistory.value.push({ role: 'assistant', content: aiReply });
 
-        const aiCoords = generateNodeCoordinates('assistant');
+        const aiIndex = activeNodes.value.length;
+        const aiCoords = generateNodeCoordinates('assistant', aiIndex);
         activeNodes.value.push({
-            role: 'assistant',
-            content: aiReply,
-            x: aiCoords.x,
-            y: aiCoords.y
-        });
+    role: 'assistant',
+    content: aiReply,
+    x: aiCoords.x,
+    y: aiCoords.y,
+    z: aiCoords.z, 
+    scale: aiCoords.scale,
+    opacity: aiCoords.opacity
+});
 
         await nextTick();
+        setTimeout(() => {
+    updateNodesPositions();
+}, 50);
 
     } catch (err: any) {
         aiError.value = err.message || 'Сбой канала связи с ИИ';
@@ -367,8 +332,140 @@ const handleTypingResponse = () => {
     textEnergy.value = Math.min(length / 90, 1);
 };
 
-</script>
+// Функция начала перетаскивания
+const startDrag = (event: MouseEvent, index: number) => {
+    const node = activeNodes.value[index];
+    if (!node) return;
+    
+    draggedNodeIndex.value = index;
+    isDragging.value = true;
+    
+    // Считаем смещение от курсора до позиции ноды (в экранных координатах)
+    const nodeEl = nodeRefs.value[index];
+    if (nodeEl) {
+        const rect = nodeEl.getBoundingClientRect();
+        dragOffset.value = {
+            x: event.clientX - (rect.left + rect.width / 2),
+            y: event.clientY - (rect.top + rect.height / 2)
+        };
+    }
+    
+    document.addEventListener('mousemove', onDrag);
+    document.addEventListener('mouseup', stopDrag);
+    event.preventDefault();
+};
 
+// Функция перемещения
+const onDrag = (event: MouseEvent) => {
+    if (draggedNodeIndex.value === null || !isDragging.value) return;
+    
+    const node = activeNodes.value[draggedNodeIndex.value];
+    if (!node) return;
+    
+    // Обновляем X и Y в 3D-координатах
+    node.x = event.clientX - window.innerWidth / 2 - dragOffset.value.x;
+    node.y = event.clientY - window.innerHeight / 2 - dragOffset.value.y;
+};
+
+// Функция окончания перетаскивания
+const stopDrag = () => {
+    draggedNodeIndex.value = null;
+    isDragging.value = false;
+    
+    // Удаляем слушатели
+    document.removeEventListener('mousemove', onDrag);
+    document.removeEventListener('mouseup', stopDrag);
+};
+
+// Функция обработки скролла
+const handleWheel = (event: WheelEvent) => {
+    // Изменили направление: скролл мыши вниз (deltaY > 0) двигает ленту вверх (увеличивает scrollOffset)
+    scrollOffset.value = Math.max(0, scrollOffset.value + event.deltaY * 0.6);
+    updateNodesPositions();
+};
+
+// Обновляем позиции всех нод: две колонки + фиксированный шаг + затухание сверху
+const updateNodesPositions = () => {
+    const gap = 24; // Фиксированный вертикальный отступ между карточками
+    const innerHeight = window.innerHeight;
+    const innerWidth = window.innerWidth;
+    
+    // Смещение колонок от центра экрана (в пикселях)
+    // Карточка пользователя будет смещена влево на 240px, а бота — вправо на 240px
+    const xOffset = Math.min(240, innerWidth * 0.18); 
+
+    // Точка старта: чуть выше окна ввода (высота инпута ~70px + запас)
+    const bottomBase = innerHeight - 190; 
+
+    // Считаем высоты элементов динамически
+    const nodeHeights = activeNodes.value.map((_, i) => {
+        const el = nodeRefs.value[i];
+        return el ? el.offsetHeight : 90; // 90px — дефолт, если элемент еще не отрендерился
+    });
+
+    // Расчет полной высоты всей ленты сообщений
+    let totalChainHeight = 0;
+    nodeHeights.forEach((h, i) => {
+        totalChainHeight += h;
+        if (i < activeNodes.value.length - 1) totalChainHeight += gap;
+    });
+
+    // Ограничиваем скролл, чтобы лента не улетала в бесконечность
+    scrollOffset.value = Math.max(0, Math.min(totalChainHeight, scrollOffset.value));
+
+    // Текущий указатель Y. Лента строится СНИЗУ ВВЕРХ (от новых к старым)
+    let currentY = bottomBase + scrollOffset.value;
+
+    // Проходим по сообщениям от самых НОВЫХ (в конце массива) к самым СТАРЫМ (в начале)
+    for (let i = activeNodes.value.length - 1; i >= 0; i--) {
+        const node = activeNodes.value[i];
+        if (!node) continue;
+
+        const h = nodeHeights[i] ?? 90;
+
+        // Позиционируем верхнюю границу карточки относительно текущего Y
+        const yPosition = currentY - h;
+
+        // --- ЛОГИКА УМЕНЬШЕНИЯ И БЛЕКЛОСТИ У ВЕРХНЕГО КРАЯ ---
+        // Порог, выше которого карточка начинает исчезать (верхние 35% экрана)
+        const fadeZoneTop = innerHeight * 0.35; 
+        
+        let opacity = 1;
+        let scale = 1;
+        let z = 0;
+
+        if (yPosition < fadeZoneTop) {
+            // Вычисляем, насколько глубоко карточка зашла за верхний порог
+            const overflow = fadeZoneTop - yPosition;
+            const fadeProgress = Math.min(overflow / 400, 1); // 400px — дистанция полного затухания
+
+            opacity = Math.max(0.07, 1 - fadeProgress * 0.9); // Становятся блеклыми (до 7% на заднем фоне)
+            scale = Math.max(0.75, 1 - fadeProgress * 0.25);  // Уменьшаются до 75%
+            z = -fadeProgress * 150;                         // Уходят вглубь по оси Z
+        }
+
+        // --- ПРИМЕНЕНИЕ КООРДИНАТ ДЛЯ ДВУХ РЯДОВ ---
+        // Если это пользователь — двигаем влево (-), если бот — вправо (+)
+        if (node.role === 'user') {
+            node.x = -xOffset;
+        } else {
+            node.x = xOffset;
+        }
+
+        // Переводим Y в относительные координаты от центра экрана
+        node.y = yPosition + h / 2 - innerHeight / 2;
+        node.z = z;
+        node.scale = scale;
+        node.opacity = opacity;
+
+        // Сдвигаем указатель Y вверх для следующего (более старого) сообщения
+        currentY = yPosition - gap;
+    }
+};
+
+
+
+</script>
 
 <style scoped>
 /* ============================================================
@@ -383,16 +480,6 @@ const handleTypingResponse = () => {
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* Сетка лазерных/неоновых связей на фоне */
-.ai-connections-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 2;
-    pointer-events: none;
-}
-
 /* ============================================================
    ЦЕНТРАЛЬНАЯ НЕОНОВАЯ СФЕРА ИИ (ЯДРО)
    ============================================================ */
@@ -405,45 +492,19 @@ const handleTypingResponse = () => {
     flex-direction: column;
     align-items: center;
     gap: 20px;
-    
     transform-style: preserve-3d;
-    /* Плавность слежения за курсором */
     transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1); 
 }
 
-/* Контейнер для орбитального дыхания ядра */
 .ai-core-orbit {
     width: 120px;
     height: 120px;
     display: flex;
     align-items: center;
     justify-content: center;
-    
-    /* ИСПРАВЛЕНИЕ: Перенесли сюда анимацию и сделали её намного заметнее */
     animation: coreDeepFloat 6s ease-in-out infinite alternate;
 }
 
-/* ============================================================
-   НОВАЯ АНИМАЦИЯ ГЛУБОКОГО ПАРАЛЛАКС-ПАРЕНИЯ ЯДРА ИИ
-   ============================================================ */
-@keyframes coreDeepFloat {
-    0% {
-        /* В начальной точке сфера чуть опущена и наклонена влево */
-        transform: translateY(12px) translateX(-5px) rotate(-2deg);
-    }
-    50% {
-        /* В середине траектории делает изящную петлю вправо */
-        transform: translateY(-4px) translateX(6px) rotate(1deg);
-    }
-    100% {
-        /* В верхней точке поднимается на 18px выше базы и наклоняется вправо */
-        transform: translateY(-18px) translateX(-3px) rotate(3deg);
-    }
-}
-
-/* ============================================================
-   ОБНОВЛЕННАЯ СВЕРХЖИВАЯ НЕОНОВАЯ СФЕРА ИИ
-   ============================================================ */
 .ai-core {
     width: 100px;
     height: 100px;
@@ -451,46 +512,25 @@ const handleTypingResponse = () => {
     display: flex;
     align-items: center;
     justify-content: center;
-    
-    /* ИСПРАВЛЕНО: Увеличили коэффициент до 0.8! 
-       На пике (на 120-м символе) ядро разрастается на 80%, захватывая центр экрана */
     transform: scale(calc(1 + var(--text-energy) * 0.8)); 
     filter: saturate(calc(1 + var(--text-energy) * 0.8));   
-    
-    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), 
-                filter 0.3s ease-out;
-    
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), filter 0.3s ease-out;
     animation: liquidEnergy calc(8s - var(--text-energy) * 5s) ease-in-out infinite alternate,
                deepGlowPulse 4s ease-in-out infinite alternate;
     will-change: border-radius, box-shadow, transform;
 }
 
-/* Настраиваем гигантскую туманность на экстремальное расширение */
-.core-plasma-3 {
-    /* ... ваши существующие свойства top, left, background, filter, animation остаются прежними ... */
-    
-    /* ИСПРАВЛЕНО: Коэффициент увеличен до 0.3 -> 0.5. 
-       Огромное газовое облако раздувается на 50% в такт буквам, создавая мощный Sci-Fi ореол */
-    transform: translate(calc(var(--deform-x, 0px) * 1.4), calc(var(--deform-y, 0px) * 1.4)) 
-               scale(calc(1 + var(--text-energy) * 0.5));
-               
-    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-
-/* Белое раскаленное ядро (Core) */
 .core-nucleus {
     position: absolute;
     inset: 30px;
     border-radius: 50%;
     background: #ffffff;
-    /* Экстремально яркое внутреннее и внешнее белое свечение */
     box-shadow: 0 0 20px #ffffff,
                 0 0 40px rgba(0, 242, 254, 0.8),
                 inset 0 0 10px rgba(0, 242, 254, 0.5);
     z-index: 4;
 }
 
-/* Первое плазменное облако (Бирюзовый неон) */
 .core-plasma-1 {
     position: absolute;
     inset: -5px;
@@ -499,14 +539,11 @@ const handleTypingResponse = () => {
     border: 2px solid rgba(0, 242, 254, 0.6);
     box-shadow: 0 0 30px rgba(0, 242, 254, 0.3), inset 0 0 20px rgba(0, 242, 254, 0.4);
     mix-blend-mode: screen;
-    
-    /* МОДИФИКАЦИЯ: Слой вращается и одновременно вытягивается за мышкой за счет переменных --deform */
     animation: liquidRotate 14s linear infinite;
     transform: translate(calc(var(--deform-x, 0px) * 0.6), calc(var(--deform-y, 0px) * 0.6));
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
-/* Второе плазменное облако (Холодный белый глянец) */
 .core-plasma-2 {
     position: absolute;
     inset: -2px;
@@ -515,81 +552,43 @@ const handleTypingResponse = () => {
     border: 1.5px solid rgba(240, 252, 253, 0.3);
     box-shadow: 0 0 20px rgba(255, 255, 255, 0.1), inset 0 0 15px rgba(255, 255, 255, 0.15);
     mix-blend-mode: screen;
-    
-    /* МОДИФИКАЦИЯ: Этот слой смещается чуть медленнее (умножаем на 0.3) в противоположную сторону, создавая 3D-объем жидкости */
     animation: liquidRotateRev 10s linear infinite;
     transform: translate(calc(var(--deform-x, 0px) * -0.3), calc(var(--deform-y, 0px) * -0.3));
     transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
-/* ============================================================
-   ГИГАНТСКАЯ НЕОНОВАЯ ТУМАННОСТЬ ИИ (РАЗДУТЫЙ СЛОЙ)
-   ============================================================ */
 .core-plasma-3 {
     position: absolute;
-    /* Увеличили вынос со всех сторон до -120px (диаметр облака ~360px) */
     top: -120px;
     left: -120px;
     right: -120px;
     bottom: -120px;
     border-radius: 50%;
-    
-    /* Делаем градиент очень мягким: плотное ядро в центре и ленивое рассеивание к краям */
     background: radial-gradient(circle at center, rgba(0, 242, 254, 0.5) 0%, rgba(0, 242, 254, 0.15) 40%, transparent 70%);
-    
-    /* Увеличили блюр до 55px для создания идеального газового марева */
     filter: blur(55px);
     mix-blend-mode: screen;
     z-index: 1;
     pointer-events: none;
-    
-    /* Медленное, медитативное вращение туманности */
-    animation: liquidRotate 35s linear infinite,
-               auraPulse 5s ease-in-out infinite alternate;
-               
-    /* ИСПРАВЛЕНИЕ: Множитель 1.4 заставляет гигантское облако смещаться дальше, 
-       создавая ошеломительный эффект объема в 3D */
+    animation: liquidRotate 35s linear infinite, auraPulse 5s ease-in-out infinite alternate;
     transform: translate(calc(var(--deform-x, 0px) * 1.4), calc(var(--deform-y, 0px) * 1.4));
     transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
-/* Режим размышлений для гигантской туманности */
+/* Режим размышлений ИИ */
+.ai-core.is-thinking {
+    animation: coreThinkingPulse 0.8s ease-in-out infinite alternate;
+}
+
 .ai-core.is-thinking .core-plasma-3 {
     animation: liquidRotate 6s linear infinite;
-    /* При думе туманность становится раскаленной и увеличивает плотность */
     filter: blur(65px) brightness(1.5);
     background: radial-gradient(circle at center, rgba(0, 242, 254, 0.7) 0%, rgba(0, 242, 254, 0.2) 50%, transparent 75%);
-}
-
-
-/* ============================================================
-   УПРОЩЕННОЕ И БЕЗОПАСНОЕ ДЫХАНИЕ АУРЫ (БЕЗ КОНФЛИКТОВ С МЫШЬЮ)
-   ============================================================ */
-@keyframes auraPulse {
-    0% {
-        /* Меняем ТОЛЬКО прозрачность, не трогая transform мышки */
-        opacity: 0.3;
-    }
-    100% {
-        opacity: 0.8;
-    }
-}
-
-
-
-/* ============================================================
-   РЕЖИМ ПЕРЕГРУЗКИ: ИИ ДУМАЕТ (is-thinking)
-   ============================================================ */
-.ai-core.is-thinking {
-    /* Сфера сжимается от напряжения и пульсирует гораздо агрессивнее */
-    animation: coreThinkingPulse 0.8s ease-in-out infinite alternate;
 }
 
 .ai-core.is-thinking .core-plasma-1 {
     animation: liquidRotate 2s linear infinite;
     border-color: #00f2fe;
-    box-shadow: 0 0 40px #00f2fe,
-                inset 0 0 25px #00f2fe;
+    box-shadow: 0 0 40px #00f2fe, inset 0 0 25px #00f2fe;
     background: radial-gradient(circle at 30% 30%, rgba(0, 242, 254, 0.6), transparent 70%);
 }
 
@@ -600,88 +599,57 @@ const handleTypingResponse = () => {
 }
 
 /* ============================================================
-   НОВЫЕ КИНЕТИЧЕСКИЕ АНИМАЦИИ ДЛЯ ЖИДКОЙ СФЕРЫ
-   ============================================================ */
-/* Эффект перекатывания ртути за счет постоянной плавной смены border-radius */
-@keyframes liquidEnergy {
-    0% {
-        border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%;
-    }
-    33% {
-        border-radius: 70% 30% 52% 48% / 60% 40% 60% 40%;
-    }
-    66% {
-        border-radius: 50% 50% 34% 66% / 40% 60% 40% 60%;
-    }
-    100% {
-        border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%;
-    }
-}
-
-/* Мягкое, глубокое дыхание неонового тумана вокруг ядра */
-@keyframes deepGlowPulse {
-    0% {
-        box-shadow: 0 0 30px rgba(0, 242, 254, 0.15),
-                    0 0 60px rgba(0, 242, 254, 0.05);
-    }
-    100% {
-        box-shadow: 0 0 50px rgba(0, 242, 254, 0.35),
-                    0 0 100px rgba(0, 242, 254, 0.15),
-                    inset 0 0 15px rgba(255, 255, 255, 0.05);
-    }
-}
-
-/* Медленное вращение слоев плазмы по часовой стрелке */
-@keyframes liquidRotate {
-    100% { transform: rotate(360deg); }
-}
-
-/* Вращение слоев плазмы против часовой стрелки */
-@keyframes liquidRotateRev {
-    100% { transform: rotate(-360deg); }
-}
-
-/* Ускоренная пульсация сжатия при размышлении */
-@keyframes coreThinkingPulse {
-    0% { transform: scale(0.93); filter: saturate(1.2); }
-    100% { transform: scale(1.05); filter: saturate(1.5); }
-}
-
-
-/* Статус-текст под сферой */
-.ai-core-status {
-    color: rgba(0, 242, 254, 0.5);
-    font-size: 11px;
-    letter-spacing: 2px;
-    font-weight: 600;
-    text-shadow: 0 0 8px rgba(0, 242, 254, 0.2);
-}
-
-/* ============================================================
    ПАРЯЩИЕ НОДЫ-ГОЛОГРАММЫ (СООБЩЕНИЯ)
    ============================================================ */
 .nodes-space {
     position: absolute;
     inset: 0;
     z-index: 3;
+    perspective: 1200px;
+    perspective-origin: 50% 50%;
+    transform-style: preserve-3d;
 }
 
 .ai-node {
     position: absolute;
-    width: 260px;
+    width: 320px; 
     pointer-events: auto;
-    /* Каждая нода лениво покачивается в невесомости */
-    animation: floatInSpace 8s ease-in-out infinite alternate;
+    left: 50%;
+    top: 50%;
+    transform-style: preserve-3d;
+    transform-origin: center center;
+    user-select: none;
+    -webkit-user-select: none;
+    will-change: transform, opacity;
+    cursor: grab;
 }
 
-/* Смещаем анимацию покачивания у ИИ, чтобы они не качались синхронно */
-.node-assistant {
-    animation-delay: -3s;
+.ai-node:active {
+    cursor: grabbing;
+}
+
+/* Блокировка кликов по блеклым старым карточкам */
+.ai-node[style*="opacity: 0.0"], 
+.ai-node[style*="opacity: 0.1"] {
+    pointer-events: none;
+}
+
+.ai-node:not(.is-dragging) {
+    transition: transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1),
+                opacity 0.5s ease-out;
+}
+
+.ai-node.is-dragging {
+    z-index: 100;
+}
+
+.ai-node.is-dragging .node-glass {
+    transform: scale(1.05);
+    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(0, 242, 254, 0.3);
 }
 
 .node-glass {
     padding: 16px 20px;
-    background: rgba(6, 9, 10, 0.5);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-radius: 14px;
@@ -689,25 +657,33 @@ const handleTypingResponse = () => {
     box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
 }
 
-/* Разделение стилей: Нода Пользователя (Белый неон) */
+/* Уникальные стили для колонок Пользователя и ИИ */
 .node-user .node-glass {
     border: 1px solid rgba(255, 255, 255, 0.1);
+    border-left: 3px solid rgba(255, 255, 255, 0.4);
+    background: rgba(15, 20, 25, 0.75);
+    text-align: left;
 }
+
 .node-user:hover .node-glass {
     border-color: rgba(255, 255, 255, 0.4);
+    border-left-color: rgba(255, 255, 255, 0.8);
     box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), 0 0 20px rgba(255, 255, 255, 0.08);
 }
 
-/* Разделение стилей: Нода ИИ (Бирюзовый неон) */
 .node-assistant .node-glass {
     border: 1px solid rgba(0, 242, 254, 0.12);
+    border-left: 3px solid rgba(0, 242, 254, 0.6);
+    background: rgba(6, 12, 18, 0.75);
+    text-align: left;
 }
+
 .node-assistant:hover .node-glass {
     border-color: rgba(0, 242, 254, 0.5);
+    border-left-color: #00f2fe;
     box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), 0 0 25px rgba(0, 242, 254, 0.12);
 }
 
-/* Текстовые метки внутри ноды */
 .node-tag {
     font-size: 9px;
     font-weight: 700;
@@ -731,7 +707,7 @@ const handleTypingResponse = () => {
    ============================================================ */
 .ai-terminal-input-zone {
     position: absolute;
-    bottom: 95px; /* Размещается строго над нашим таскбаром */
+    bottom: 95px; 
     left: 50%;
     transform: translateX(-50%);
     width: 100%;
@@ -746,7 +722,7 @@ const handleTypingResponse = () => {
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(0, 242, 254, 0.15);
-    border-radius: 30px; /* Круглый терминальный вид */
+    border-radius: 30px; 
     padding: 6px 6px 6px 20px;
     align-items: center;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -771,12 +747,10 @@ const handleTypingResponse = () => {
     color: rgba(255, 255, 255, 0.25);
 }
 
-/* Круглая кнопка отправки */
 .ai-send-btn {
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    border: none;
     background: linear-gradient(135deg, rgba(0, 242, 254, 0.2), rgba(6, 9, 10, 0.8));
     border: 1px solid rgba(0, 242, 254, 0.3);
     color: #00f2fe;
@@ -812,115 +786,8 @@ const handleTypingResponse = () => {
 }
 
 /* ============================================================
-   KEYFRAMES ДЛЯ АНИМАЦИЙ СФЕРЫ И НЕВЕСОМОСТИ
+   СТАТУС-СТРОКА (МЫСЛИ ИИ)
    ============================================================ */
-@keyframes corePulse {
-    0% { box-shadow: 0 0 30px rgba(0, 242, 254, 0.15); border-color: rgba(0, 242, 254, 0.3); }
-    100% { box-shadow: 0 0 45px rgba(0, 242, 254, 0.35); border-color: rgba(240, 252, 253, 0.5); }
-}
-
-@keyframes coreThinkingPulse {
-    0% { transform: scale(1); }
-    100% { transform: scale(1.08); }
-}
-
-@keyframes rotateCore {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
-
-@keyframes rotateCoreRev {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(-360deg); }
-}
-
-/* Ленивое парение нод в 2D пространстве */
-@keyframes floatInSpace {
-    0% { transform: translateY(0px) rotate(0deg); }
-    50% { transform: translateY(-10px) rotate(0.5deg); }
-    100% { transform: translateY(5px) rotate(-0.5deg); }
-}
-
-/* ============================================================
-   СТИЛИ ЛАЗЕРНЫХ НИТЕЙ СВЯЗИ
-   ============================================================ */
-.ai-connections-svg line {
-    stroke-width: 1px;
-    /* Плавное появление нити при материализации ноды */
-    transition: opacity 0.5s ease; 
-}
-
-/* Нить к пользователю (Холодный белый неон) */
-.line-user {
-    stroke: rgba(255, 255, 255, 0.25);
-    filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.4));
-}
-
-/* Нить к ИИ (Яркий бирюзовый неон) */
-.line-assistant {
-    stroke: rgba(0, 242, 254, 0.35);
-    filter: drop-shadow(0 0 4px rgba(0, 242, 254, 0.6));
-    /* Эффект бегущего импульса по нити ИИ */
-    stroke-dasharray: 4 8;
-    animation: laserPulse 1.5s linear infinite;
-}
-
-@keyframes laserPulse {
-    0% { stroke-dashoffset: 0; }
-    100% { stroke-dashoffset: -24; }
-}
-
-/* ============================================================
-   ФОНОВАЯ КИБЕР-ПЫЛЬ (АНАЛОГ ЗВЕЗДНОГО НЕБА В НЕОНЕ)
-   ============================================================ */
-.cyber-dust-container {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    overflow: hidden;
-}
-
-.dust-particle {
-    position: absolute;
-    bottom: -10px;
-    background: #00f2fe;
-    border-radius: 50%;
-    opacity: 0.2;
-    box-shadow: 0 0 6px #00f2fe;
-    animation: riseIntoSpace linear infinite;
-}
-
-@keyframes riseIntoSpace {
-    0% {
-        transform: translateY(0) scale(1);
-        opacity: 0;
-    }
-    20% {
-        opacity: 0.4;
-    }
-    80% {
-        opacity: 0.2;
-    }
-    100% {
-        transform: translateY(-105vh) scale(0.3);
-        opacity: 0;
-    }
-}
-
-/* Динамическое усиление яркости лазерных нитей при размышлении ИИ */
-.ai-room-page:has(.is-thinking) .line-assistant {
-    stroke: rgba(0, 242, 254, 0.9);
-    filter: drop-shadow(0 0 8px #00f2fe);
-    animation: laserPulseFast 0.6s linear infinite;
-}
-
-@keyframes laserPulseFast {
-    0% { stroke-dashoffset: 0; }
-    100% { stroke-dashoffset: -12; }
-}
-
-/* СТАСТУС-СТРОКА (МЫСЛИ ИИ) */
 .ai-core-status {
     font-size: 11px;
     letter-spacing: 2px;
@@ -932,9 +799,10 @@ const handleTypingResponse = () => {
     display: flex;
     align-items: center;
     justify-content: center;
+    color: rgba(0, 242, 254, 0.5);
+    text-shadow: 0 0 8px rgba(0, 242, 254, 0.2);
 }
 
-/* Общая обертка для текста и курсора, чтобы они были в одну линию */
 .status-text-wrapper {
     display: inline-flex;
     align-items: center;
@@ -942,53 +810,155 @@ const handleTypingResponse = () => {
     max-width: 100%;
 }
 
-/* ЭФФЕКТ БЕГУЩЕЙ СВЕТОВОЙ ВОЛНЫ ПО ТЕКСТУ */
 .status-text-glow {
- display: inline;
-    background: linear-gradient(
-        90deg, 
-        #00f2fe 0%, 
-        #00f2fe 40%, 
-        #ffffff 50%, 
-        #00f2fe 60%, 
-        #00f2fe 100%
-    );
+    display: inline;
+    background: linear-gradient(90deg, #00f2fe 0%, #00f2fe 40%, #ffffff 50%, #00f2fe 60%, #00f2fe 100%);
     background-size: 200% auto;
     background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     filter: drop-shadow(0 0 6px rgba(0, 242, 254, 0.6));
     animation: textShine 4s linear infinite;
-
-    white-space: nowrap; 
+    white-space: nowrap;
 }
-
-/* ЖИВОЙ КУРСОР (ПРИЛИПАЕТ К ТЕКСТУ И МИГАЕТ ЧЕРЕЗ OPACITY) */
 .status-cursor {
     color: #00f2fe;
-    -webkit-text-fill-color: #00f2fe; /* Перебиваем прозрачность градиента */
+    -webkit-text-fill-color: #00f2fe;
     text-shadow: 0 0 6px rgba(0, 242, 254, 0.6);
     margin-left: 4px;
     display: inline-block;
-    /* steps(2) делает мигание резким, "компьютерным", без плавного затухания */
     animation: cursorBlinkHardware 0.8s steps(2, start) infinite;
 }
-
-/* НАДЕЖНАЯ АНИМАЦИЯ МИГАНИЯ */
-@keyframes cursorBlinkHardware {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0; }
-}
-
-/* ПЛАВНОЕ ИСЧЕЗНОВЕНИЕ И ПОЯВЛЕНИЕ ВСЕГО БЛОКА С ТЕКСТОМ И КУРСОРOM */
-.status-fade-enter-active,
-.status-fade-leave-active {
+/* Анимации статус-строки */
+.status-fade-enter-active, .status-fade-leave-active {
     transition: opacity 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
-.status-fade-enter-from,
-.status-fade-leave-to {
+.status-fade-enter-from, .status-fade-leave-to {
     opacity: 0;
 }
-
-
+/* ============================================================ФОНОВАЯ КИБЕР-ПЫЛЬ============================================================ */
+.cyber-dust-container {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+}
+.dust-particle {
+    position: absolute;
+    bottom: -10px;
+    background: #00f2fe;
+    border-radius: 50%;
+    opacity: 0.2;
+    box-shadow: 0 0 6px #00f2fe;
+    animation: riseIntoSpace 
+    linear infinite;
+}
+/* Динамическое усиление яркости лазерных нитей */
+.ai-room-page:has(.is-thinking) .line-assistant {
+    stroke: rgba(0, 242, 254, 0.9);
+    filter: drop-shadow(0 0 8px #00f2fe);
+    animation: laserPulseFast 0.6s
+    linear infinite;
+}
+/* ============================================================KEYFRAMES (АНИМАЦИИ)============================================================ */
+@keyframes coreDeepFloat {
+    0% { 
+        transform: translateY(12px) translateX(-5px) rotate(-2deg); 
+    }
+    50% { 
+        transform: translateY(-4px) translateX(6px) rotate(1deg); 
+    }
+    100% { 
+        transform: translateY(-18px) translateX(-3px) rotate(3deg); 
+    }
+}
+@keyframes liquidEnergy {
+    0% { 
+        border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; 
+    }
+    33% { 
+        border-radius: 70% 30% 52% 48% / 60% 40% 60% 40%; 
+    }
+    66% { 
+        border-radius: 50% 50% 34% 66% / 40% 60% 40% 60%; 
+    }
+    100% { 
+        border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; 
+    }
+}
+@keyframes deepGlowPulse {
+    0% { 
+        box-shadow: 0 0 30px rgba(0, 242, 254, 0.15), 0 0 60px rgba(0, 242, 254, 0.05); 
+    }
+    100% { 
+        box-shadow: 0 0 50px rgba(0, 242, 254, 0.35), 0 0 100px rgba(0, 242, 254, 0.15), inset 0 0 15px rgba(255, 255, 255, 0.05); 
+    }
+}
+@keyframes coreThinkingPulse {
+    0% { 
+        transform: scale(0.93); filter: saturate(1.2); 
+    }
+    100% { 
+        transform: scale(1.05); filter: saturate(1.5); 
+    }
+}
+@keyframes auraPulse {
+    0% { 
+        opacity: 0.3; 
+    }
+    100% { 
+        opacity: 0.8; 
+    }
+}
+@keyframes liquidRotate { 
+    100% { 
+        transform: rotate(360deg); 
+    } 
+}
+@keyframes liquidRotateRev { 
+    100% { 
+        transform: rotate(-360deg); 
+    } 
+}
+@keyframes riseIntoSpace {
+    0% { 
+        transform: translateY(0) scale(1); 
+        opacity: 0; 
+    }
+    20% { 
+        opacity: 0.4; 
+    }
+    80% { 
+        opacity: 0.2; 
+    }
+    100% { 
+        transform: translateY(-105vh) scale(0.3); 
+        opacity: 0; 
+    }
+}
+@keyframes laserPulseFast {
+    0% { 
+        stroke-dashoffset: 0; 
+    }
+    100% { 
+        stroke-dashoffset: -12; 
+    }
+}
+@keyframes cursorBlinkHardware {
+    0%, 100% { 
+        opacity: 1; 
+    }
+    50% { 
+        opacity: 0; 
+    }
+}
+@keyframes textShine {
+    0% { 
+        background-position: 0% 50%; 
+    }
+    100% { 
+        background-position: 200% 50%; 
+    }
+}
 </style>
