@@ -529,6 +529,8 @@ const updateNodesPositions = () => {
                 0 0 40px rgba(0, 242, 254, 0.8),
                 inset 0 0 10px rgba(0, 242, 254, 0.5);
     z-index: 4;
+
+    transition: background-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
 }
 
 .core-plasma-1 {
@@ -542,6 +544,11 @@ const updateNodesPositions = () => {
     animation: liquidRotate 14s linear infinite;
     transform: translate(calc(var(--deform-x, 0px) * 0.6), calc(var(--deform-y, 0px) * 0.6));
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+                background-color 0.8s ease-in-out,
+                border-color 0.8s ease-in-out,
+                box-shadow 0.8s ease-in-out;
 }
 
 .core-plasma-2 {
@@ -555,6 +562,11 @@ const updateNodesPositions = () => {
     animation: liquidRotateRev 10s linear infinite;
     transform: translate(calc(var(--deform-x, 0px) * -0.3), calc(var(--deform-y, 0px) * -0.3));
     transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1),
+                background-color 0.8s ease-in-out,
+                border-color 0.8s ease-in-out,
+                box-shadow 0.8s ease-in-out;
 }
 
 .core-plasma-3 {
@@ -572,31 +584,59 @@ const updateNodesPositions = () => {
     animation: liquidRotate 35s linear infinite, auraPulse 5s ease-in-out infinite alternate;
     transform: translate(calc(var(--deform-x, 0px) * 1.4), calc(var(--deform-y, 0px) * 1.4));
     transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1),
+                filter 0.8s ease-in-out,
+                background 0.8s ease-in-out;
 }
 
-/* Режим размышлений ИИ */
+/* ============================================================
+   РЕЖИМ РАЗМЫШЛЕНИЙ ИИ (ПЛАТИНОВЫЙ КИБЕР-ГЛЯНЕЦ)
+   ============================================================ */
 .ai-core.is-thinking {
-    animation: coreThinkingPulse 0.8s ease-in-out infinite alternate;
+    animation: coreThinkingPulse 1.4s ease-in-out infinite alternate;
 }
 
+/* 1. ГИГАНТСКАЯ ТУМАННОСТЬ: Полностью убираем цвет. Полупрозрачное, глубокое серо-черное марево */
 .ai-core.is-thinking .core-plasma-3 {
-    animation: liquidRotate 6s linear infinite;
-    filter: blur(65px) brightness(1.5);
-    background: radial-gradient(circle at center, rgba(0, 242, 254, 0.7) 0%, rgba(0, 242, 254, 0.2) 50%, transparent 75%);
+    animation: liquidRotate 10s linear infinite; 
+    filter: blur(90px) brightness(0.7); /* Приглушаем яркость, уводя в тень */
+    /* Мягкий монохромный градиент без капли синевы или оранжевого */
+    background: radial-gradient(circle at center, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 60%, transparent 85%);
+    transition: filter 0.8s ease-in-out, background 0.8s ease-in-out;
 }
 
+/* 2. ПЕРВАЯ ПЛАЗМА: Приглушенный стальной контур */
 .ai-core.is-thinking .core-plasma-1 {
-    animation: liquidRotate 2s linear infinite;
-    border-color: #00f2fe;
-    box-shadow: 0 0 40px #00f2fe, inset 0 0 25px #00f2fe;
-    background: radial-gradient(circle at 30% 30%, rgba(0, 242, 254, 0.6), transparent 70%);
+    animation: liquidRotate 4s linear infinite;
+    border-color: rgba(255, 255, 255, 0.25); /* Тонкая, едва заметная белая нить */
+    box-shadow: 0 0 25px rgba(255, 255, 255, 0.15), 
+                inset 0 0 15px rgba(255, 255, 255, 0.1);
+    background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.08), transparent 75%);
+    transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out, background-color 0.8s ease-in-out;
 }
 
+/* 3. ВТОРАЯ ПЛАЗМА: Мягкие серебристые блики */
 .ai-core.is-thinking .core-plasma-2 {
-    animation: liquidRotateRev 1.5s linear infinite;
-    border-color: #ffffff;
-    box-shadow: 0 0 25px rgba(255, 255, 255, 0.5);
+    animation: liquidRotateRev 3s linear infinite;
+    border-color: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.1);
+    background: transparent; /* Убираем цветные внутренние блики */
+    transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out, background-color 0.8s ease-in-out;
 }
+
+/* 4. СЕРДЦЕВИНА: Чистый, мягкий жемчужно-белый свет */
+.ai-core.is-thinking .core-nucleus {
+    background: #ffffff; /* Идеально чистый белый */
+    /* Дорогое матовое белое свечение вокруг ядра, подчеркивающее форму ртути */
+    box-shadow: 0 0 25px rgba(255, 255, 255, 0.7),
+                0 0 50px rgba(255, 255, 255, 0.2), 
+                inset 0 0 10px rgba(255, 255, 255, 0.3);
+    transition: background-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
+}
+
+
+
 
 /* ============================================================
    ПАРЯЩИЕ НОДЫ-ГОЛОГРАММЫ (СООБЩЕНИЯ)
