@@ -6,7 +6,7 @@
             <span v-for="n in 18" :key="n" class="dust-particle" :style="getRandomDustStyle(n)" />
         </div>
 
-        <!-- ЦЕНТРАЛЬНАЯ ГОЛОГРАФИЧЕСКАЯ СФЕРА ИИ (Добавлены динамические стили :style) -->
+        <!-- ЦЕНТРАЛЬНАЯ ГОЛОГРАФИЧЕСКАЯ СФЕРА ИИ (БЕЗ ТЕКСТА) -->
         <div 
             ref="coreRef" 
             class="ai-core-container"
@@ -15,8 +15,16 @@
             }"
         >
             <div class="ai-core-orbit">
+                <!-- КОНТЕЙНЕР ДЛЯ РАДИАЛЬНЫХ КОЛЕЦ СОНАРА -->
+                <div class="sonar-waves-container">
+                    <span 
+                        v-for="wave in sonarWaves" 
+                        :key="wave.id" 
+                        class="sonar-wave" 
+                    />
+                </div>
+
                 <div class="core-plasma-3" />
-                <!-- Добавили класс-интенсивность :style для набора текста -->
                 <div 
                     class="ai-core" 
                     :class="{ 'is-thinking': isAiLoading }"
@@ -27,16 +35,8 @@
                     <div class="core-plasma-2" />
                 </div>
             </div>
-            <!-- ЖИВАЯ ТЕКСТОВАЯ СТРОКА С НЕОНОВЫМ БЛИКОМ И КУРСОРOM -->
-            <div class="ai-core-status">
-                <Transition name="status-fade" mode="out-in">
-                    <span :key="currentSystemStatus" class="status-text-wrapper">
-                        <span class="status-text-glow">{{ currentSystemStatus }}</span>
-                        <span class="status-cursor">_</span>
-                    </span>
-                </Transition>
-            </div>
         </div>
+
 
         <!-- ПРОСТРАНСТВО ПАРЯЩИХ НОД -->
         <div 
@@ -108,17 +108,9 @@ const isDragging = ref(false);
 const scrollOffset = ref(0);
 const maxScrollDepth = computed(() => 5000); 
 
-const defaultStatuses = [
-    'СИНХРОНИЗАЦИЯ_КИНЕМАТОГРАФИЧЕСКОЙ_МАТРИЦЫ...',
-    'ЯДРО_ИИ_АКТИВНО // ГОТОВ_К_ПОДБОРУ_РЕКОМЕНДАЦИЙ',
-    'АНАЛИЗ_ТРЕНДОВ_ПРОКАТА_ЗАВЕРШЕН // СИСТЕМА_СТАБИЛЬНА',
-    'СКАНИРОВАНИЕ_БАЗЫ_ДАННЫХ_КИНОЛЕНТ...',
-    'НЕЙРОСЕТЬ_ЗАГРУЖЕНА // ИЩУ_СКРЫТЫЕ_ШЕДЕВРЫ',
-    'ЖДУ_ВАШ_КИНЕМАТОГРАФИЧЕСКИЙ_ЗАПРОС...'
-];
-
-const currentDefaultIndex = ref(0);
-let statusIntervalId: number;
+interface SonarWave { id: number; }
+const sonarWaves = ref<SonarWave[]>([]);
+let waveIdCounter = 0;
 
 interface LiveNode {
     role: 'user' | 'assistant';
@@ -141,35 +133,21 @@ const coreRotation = ref({ x: 0, y: 0 });
 // Энергетический отклик на ввод текста (от 0 до 1)
 const textEnergy = ref(0);
 
-const currentSystemStatus = computed(() => {
-    if (aiError.value) {
-        return 'КРИТИЧЕСКИЙ_СБОЙ // КАНАЛ_СВЯЗИ_ПОВРЕЖДЕН';
-    }
-    if (isAiLoading.value) {
-        // Если бэкенд уже стримит мысли ИИ — выводим их (очищая от лишних переносов строк для красоты)
-        if (aiThinkingText.value) {
-            return aiThinkingText.value.replace(/[\r\n]+/g, ' ').toUpperCase();
-        }
-        return 'АНАЛИЗ_ПРЕДПОЧТЕНИЙ // УСТАНОВКА_СВЯЗИ...';
-    }
-    return defaultStatuses[currentDefaultIndex.value];
-});
+const triggerSonarWave = () => {
+    const id = waveIdCounter++;
+    sonarWaves.value.push({ id });
 
-const startStatusTicker = () => {
-    statusIntervalId = window.setInterval(() => {
-        if (!isAiLoading.value) {
-            currentDefaultIndex.value = (currentDefaultIndex.value + 1) % defaultStatuses.length;
-        }
-    }, 7000);
+    // Ровно через 1500 мс (время анимации в CSS) удаляем кольцо из DOM
+    setTimeout(() => {
+        sonarWaves.value = sonarWaves.value.filter(w => w.id !== id);
+    }, 1500);
 };
 
-
 onMounted(() => {
-    startStatusTicker();
+
 });
 
 onUnmounted(() => {
-    clearInterval(statusIntervalId);
 
     // Очищаем слушатели перетаскивания
     document.removeEventListener('mousemove', onDrag);
@@ -291,9 +269,12 @@ activeNodes.value.push({
 }, 50); 
 
     try {
+        sonarWaves.value = [];
+
         const aiReply = await sendChatMessage(currentText, chatHistory.value, (chunk) => {
-        aiThinkingText.value += chunk;
-    });
+            // Каждый прилетевший чанк генерирует импульс сонара!
+            triggerSonarWave();
+        });
 
         chatHistory.value.push({ role: 'user', content: currentText });
         chatHistory.value.push({ role: 'assistant', content: aiReply });
@@ -320,6 +301,7 @@ activeNodes.value.push({
         activeNodes.value.pop();
     } finally {
         isAiLoading.value = false;
+
     }
 };
 
@@ -384,50 +366,37 @@ const handleWheel = (event: WheelEvent) => {
     updateNodesPositions();
 };
 
-// Обновляем позиции всех нод: две колонки + фиксированный шаг + затухание сверху
+// Обновляем позиции всех нод: две колонки + фиксированный шаг + затухание сверху + обход сферы
 const updateNodesPositions = () => {
-    const gap = 24; // Фиксированный вертикальный отступ между карточками
+    const gap = 24; 
     const innerHeight = window.innerHeight;
     const innerWidth = window.innerWidth;
     
-    // Смещение колонок от центра экрана (в пикселях)
-    // Карточка пользователя будет смещена влево на 240px, а бота — вправо на 240px
     const xOffset = Math.min(240, innerWidth * 0.18); 
-
-    // Точка старта: чуть выше окна ввода (высота инпута ~70px + запас)
     const bottomBase = innerHeight - 190; 
 
-    // Считаем высоты элементов динамически
     const nodeHeights = activeNodes.value.map((_, i) => {
         const el = nodeRefs.value[i];
-        return el ? el.offsetHeight : 90; // 90px — дефолт, если элемент еще не отрендерился
+        return el ? el.offsetHeight : 90;
     });
 
-    // Расчет полной высоты всей ленты сообщений
     let totalChainHeight = 0;
     nodeHeights.forEach((h, i) => {
         totalChainHeight += h;
         if (i < activeNodes.value.length - 1) totalChainHeight += gap;
     });
 
-    // Ограничиваем скролл, чтобы лента не улетала в бесконечность
     scrollOffset.value = Math.max(0, Math.min(totalChainHeight, scrollOffset.value));
-
-    // Текущий указатель Y. Лента строится СНИЗУ ВВЕРХ (от новых к старым)
     let currentY = bottomBase + scrollOffset.value;
 
-    // Проходим по сообщениям от самых НОВЫХ (в конце массива) к самым СТАРЫМ (в начале)
     for (let i = activeNodes.value.length - 1; i >= 0; i--) {
         const node = activeNodes.value[i];
         if (!node) continue;
 
         const h = nodeHeights[i] ?? 90;
-
-        // Позиционируем верхнюю границу карточки относительно текущего Y
         const yPosition = currentY - h;
 
-        // --- ЛОГИКА УМЕНЬШЕНИЯ И БЛЕКЛОСТИ У ВЕРХНЕГО КРАЯ ---
-        // Порог, выше которого карточка начинает исчезать (верхние 35% экрана)
+         // --- ЛОГИКА УМЕНЬШЕНИЯ И БЛЕКЛОСТИ У ВЕРХНЕГО КРАЯ ---
         const fadeZoneTop = innerHeight * 0.35; 
         
         let opacity = 1;
@@ -435,33 +404,49 @@ const updateNodesPositions = () => {
         let z = 0;
 
         if (yPosition < fadeZoneTop) {
-            // Вычисляем, насколько глубоко карточка зашла за верхний порог
             const overflow = fadeZoneTop - yPosition;
-            const fadeProgress = Math.min(overflow / 400, 1); // 400px — дистанция полного затухания
+            const fadeProgress = Math.min(overflow / 400, 1);
 
-            opacity = Math.max(0.07, 1 - fadeProgress * 0.9); // Становятся блеклыми (до 7% на заднем фоне)
-            scale = Math.max(0.75, 1 - fadeProgress * 0.25);  // Уменьшаются до 75%
-            z = -fadeProgress * 150;                         // Уходят вглубь по оси Z
+            opacity = Math.max(0.07, 1 - fadeProgress * 0.9); 
+            scale = Math.max(0.75, 1 - fadeProgress * 0.25);  
+            z = -fadeProgress * 150;                         
+        }
+
+        // --- ОБНОВЛЕНО: ПЛАВНЫЙ 3D-ОБХОД СФЕРЫ БЕЗ ПОТЕРИ ЧИТАЕМОСТИ ---
+        const nodeCenterY = yPosition + h / 2;
+        const screenCenterY = innerHeight / 2;
+        const distanceToCore = Math.abs(nodeCenterY - screenCenterY);
+
+        // Если карточка находится в зоне сферы (в радиусе 180px по вертикали)
+        if (distanceToCore < 180) {
+            const coreProgress = (180 - distanceToCore) / 180;
+            
+            // 1. Оставляем прозрачность высокой (минимум 85%), чтобы текст идеально читался
+            opacity = Math.min(opacity, Math.max(0.85, 1 - coreProgress * 0.15));
+            
+            // 2. Слегка уменьшаем карточку (до 90% от исходного размера)
+            scale = Math.min(scale, Math.max(0.9, 1 - coreProgress * 0.1));
+            
+            // 3. Сдвигаем ее вглубь экрана по оси Z, чтобы она визуально пролетала ПОЗАДИ сферы
+            z = Math.min(z, -coreProgress * 80);
         }
 
         // --- ПРИМЕНЕНИЕ КООРДИНАТ ДЛЯ ДВУХ РЯДОВ ---
-        // Если это пользователь — двигаем влево (-), если бот — вправо (+)
         if (node.role === 'user') {
             node.x = -xOffset;
         } else {
             node.x = xOffset;
         }
 
-        // Переводим Y в относительные координаты от центра экрана
         node.y = yPosition + h / 2 - innerHeight / 2;
         node.z = z;
         node.scale = scale;
         node.opacity = opacity;
 
-        // Сдвигаем указатель Y вверх для следующего (более старого) сообщения
         currentY = yPosition - gap;
     }
 };
+
 
 
 
@@ -825,57 +810,7 @@ const updateNodesPositions = () => {
     margin-top: 10px;
 }
 
-/* ============================================================
-   СТАТУС-СТРОКА (МЫСЛИ ИИ)
-   ============================================================ */
-.ai-core-status {
-    font-size: 11px;
-    letter-spacing: 2px;
-    font-weight: 600;
-    text-transform: uppercase;
-    text-align: center;
-    width: 450px;
-    height: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: rgba(0, 242, 254, 0.5);
-    text-shadow: 0 0 8px rgba(0, 242, 254, 0.2);
-}
 
-.status-text-wrapper {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    max-width: 100%;
-}
-
-.status-text-glow {
-    display: inline;
-    background: linear-gradient(90deg, #00f2fe 0%, #00f2fe 40%, #ffffff 50%, #00f2fe 60%, #00f2fe 100%);
-    background-size: 200% auto;
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0 0 6px rgba(0, 242, 254, 0.6));
-    animation: textShine 4s linear infinite;
-    white-space: nowrap;
-}
-.status-cursor {
-    color: #00f2fe;
-    -webkit-text-fill-color: #00f2fe;
-    text-shadow: 0 0 6px rgba(0, 242, 254, 0.6);
-    margin-left: 4px;
-    display: inline-block;
-    animation: cursorBlinkHardware 0.8s steps(2, start) infinite;
-}
-/* Анимации статус-строки */
-.status-fade-enter-active, .status-fade-leave-active {
-    transition: opacity 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-.status-fade-enter-from, .status-fade-leave-to {
-    opacity: 0;
-}
 /* ============================================================ФОНОВАЯ КИБЕР-ПЫЛЬ============================================================ */
 .cyber-dust-container {
     position: absolute;
@@ -1001,4 +936,64 @@ const updateNodesPositions = () => {
         background-position: 200% 50%; 
     }
 }
+
+
+/* ============================================================
+   РАДИАЛЬНЫЕ КОЛЬЦА СОНАРА (ЭХО-ЭФФЕКТ)
+   ============================================================ */
+.sonar-waves-container {
+    position: absolute;
+    width: 100px;
+    height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 2; 
+}
+
+.sonar-wave {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    
+    /* 1. БАЗОВЫЙ ЦВЕТ (В ПОКОЕ): Неоновый бирюзовый */
+    border: 1.5px solid rgba(0, 242, 254, 0.45);
+    box-shadow: 0 0 15px rgba(0, 242, 254, 0.2),
+                inset 0 0 10px rgba(0, 242, 254, 0.1);
+    
+    animation: sonarExpand 1.5s cubic-bezier(0.1, 0.8, 0.25, 1) forwards;
+    will-change: transform, opacity, filter;
+    
+    /* Плавный переход цвета, если режим сменится прямо во время парения кольца */
+    transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
+}
+
+/* 2. ЦВЕТ В РЕЖИМЕ РАЗМЫШЛЕНИЙ: Платиново-белый глянец */
+/* Конструкция ищет .sonar-wave, только если у сферы активен класс .is-thinking */
+.ai-core-container:has(.is-thinking) .sonar-wave {
+    border-color: rgba(255, 255, 255, 0.35); /* Тонкое белое стальное кольцо */
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.15),
+                inset 0 0 10px rgba(255, 255, 255, 0.05);
+}
+
+@keyframes sonarExpand {
+    0% {
+        transform: scale(0.6);
+        opacity: 0.9;
+        filter: blur(0px);
+    }
+    50% {
+        opacity: 0.4;
+        filter: blur(2px);
+    }
+    100% {
+        transform: scale(4.5);
+        opacity: 0;
+        filter: blur(12px); 
+    }
+}
+
+
 </style>
