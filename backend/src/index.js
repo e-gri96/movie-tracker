@@ -6,6 +6,7 @@ import { authenticate } from './middleware/auth.js';
 import { getLogin, saveLogin, resetPassword, getSecretQuestion } from './controllers/authorization.js';
 import { getAllMovies, getMovies, addMovies, addRatings, updateStatus } from './controllers/movies.js';
 import { chatWithLLM } from './controllers/chatController.js';
+import { getGenres } from './controllers/genres.js';
 
 dotenv.config();
 
@@ -34,6 +35,8 @@ app.post('/api/movies', authenticate, addMovies);
 app.post('/api/ratings', authenticate, addRatings);
 app.put('/api/watch-history', authenticate, updateStatus);
 app.post('/api/chat', authenticate, chatWithLLM);
+
+app.get('/api/genres', authenticate, getGenres)
 
 // =============================================
 // ЗАПУСК СЕРВЕРА ПОСЛЕ ГОТОВНОСТИ ТУННЕЛЯ
