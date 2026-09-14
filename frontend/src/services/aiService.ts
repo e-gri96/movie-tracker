@@ -14,7 +14,7 @@ export interface ChatMessage {
 export const sendChatMessage = async (
     message: string, 
     history: ChatMessage[], 
-    onThinking: (chunk: string) => void // <-- ТРЕТИЙ АРГУМЕНТ ДЛЯ TS
+    onThinking: (chunk: string) => void
 ): Promise<string> => {
     
     const payload = {
@@ -29,7 +29,7 @@ export const sendChatMessage = async (
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}` // <-- ДОБАВЛЯЕМ ТОКЕН
+            'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify(payload)
     });
@@ -58,7 +58,7 @@ export const sendChatMessage = async (
                 const data = JSON.parse(cleanLine.slice(6));
                 
                 if (data.type === 'thinking') {
-                    onThinking(data.chunk); // <-- Передаем буквы во Vue
+                    onThinking(data.chunk); 
                 } else if (data.type === 'content') {
                     finalContent = data.fullText; 
                 } else if (data.type === 'error') {
@@ -71,4 +71,25 @@ export const sendChatMessage = async (
     }
 
     return finalContent;
+};
+
+export const fetchGenresList = async (): Promise<Array<{ id: number | string; name: string }>> => {
+    const token = localStorage.getItem('token');
+    
+    const response = await fetch('http://localhost:5000/api/genres', {
+        method: 'GET',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}` // Передаем токен для app.get('/api/genres')
+        }
+    });
+
+    if (!response.ok) {
+        if (response.status === 401) {
+            throw new Error('Сессия устарела. Пожалуйста, авторизуйтесь снова.');
+        }
+        throw new Error('Не удалось загрузить список жанров с сервера');
+    }
+    
+    return await response.json();
 };

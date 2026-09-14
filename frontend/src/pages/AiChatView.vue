@@ -37,6 +37,43 @@
             </div>
         </div>
 
+        <!-- СВЯЗУЮЩИЕ НИТИ МЕЖДУ ВЫБРАННЫМИ ЖАНРАМИ -->
+        <svg class="genre-quantum-net" width="100%" height="100%">
+            <defs>
+                <!-- Плавный градиент, где точки цвета будут непрерывно скользить -->
+                <linearGradient id="quantum-line-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <!-- Фоновый полупрозрачный неон по краям -->
+                    <stop offset="0%" stop-color="rgba(0, 242, 254, 0.15)" />
+                    
+                    <!-- Светленькое ядро импульса с мягким шлейфом, которое будет двигаться -->
+                    <stop offset="20%" stop-color="rgba(0, 242, 254, 0.4)">
+                        <animate attributeName="offset" values="0; 0.7; 1" dur="4s" repeatCount="indefinite" />
+                    </stop>
+                    <stop offset="50%" stop-color="#ffffff"> <!-- Самая светлая точка пульса -->
+                        <animate attributeName="offset" values="0.1; 0.8; 1" dur="4s" repeatCount="indefinite" />
+                    </stop>
+                    <stop offset="80%" stop-color="rgba(0, 242, 254, 0.4)">
+                        <animate attributeName="offset" values="0.3; 0.9; 1" dur="4s" repeatCount="indefinite" />
+                    </stop>
+
+                    <stop offset="100%" stop-color="rgba(0, 242, 254, 0.15)" />
+                </linearGradient>
+            </defs>
+            
+            <!-- Тонкая, абсолютно статичная лазерная линия -->
+            <line 
+                v-for="(line, idx) in selectedLinesCoordinates" 
+                :key="idx"
+                :x1="line.x1" 
+                :y1="line.y1" 
+                :x2="line.x2" 
+                :y2="line.y2"
+                stroke="url(#quantum-line-gradient)"
+                stroke-width="1.2"
+                class="quantum-net-line"
+            />
+        </svg>
+
 
         <!-- ПРОСТРАНСТВО ПАРЯЩИХ НОД -->
         <div 
@@ -61,6 +98,39 @@
             </div>
             <div class="node-anchor" />
         </div>
+
+
+        <!-- ОБЛАКО ИНТЕРАКТИВНЫХ СФЕР-ЖАНРОВ (ТЕКСТ ВЫНЕСЕН НАРУЖУ) -->
+        <div 
+            v-for="(genre, index) in genreNodes" 
+            :key="genre.id"
+            class="genre-bubble"
+            :class="{ 
+                'genre-dragging': draggedGenreIndex === index,
+                'genre-selected': selectedGenreIds.includes(genre.id) /* <-- УБРАЛИ .value */
+            }"
+            :style="{
+                left: `calc(50% + ${genre.x}px)`,
+                top: `calc(50% + ${genre.y}px)`,
+                transform: `translate(-50%, -50%) scale(${genre.scale})`,
+                opacity: genre.opacity,
+                zIndex: draggedGenreIndex === index ? 99 : 4
+            }"
+            @mousedown="startGenreDrag($event, index)"
+        >
+            <!-- Этот блок крутится в 3D вместе со всеми нитями -->
+            <div class="genre-glass">
+                <span class="hud-ring-1" />
+                <span class="hud-ring-2" />
+            </div>
+
+            <!-- ИСПРАВЛЕНО: Текст вынесен наружу, он больше никогда не будет вращаться! -->
+            <span class="genre-text">{{ genre.name }}</span>
+            
+            <div class="genre-pulse-glow" />
+        </div>
+
+
 
         <!-- СИСТЕМНАЯ СТРОКА ВВОДА -->
         <div class="ai-terminal-input-zone">
@@ -91,7 +161,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
-import { sendChatMessage, type ChatMessage } from '../services/aiService';
+import { sendChatMessage, fetchGenresList, type ChatMessage } from '../services/aiService';
 
 const userMessage = ref('');
 const isAiLoading = ref(false);
@@ -133,6 +203,39 @@ const coreRotation = ref({ x: 0, y: 0 });
 // Энергетический отклик на ввод текста (от 0 до 1)
 const textEnergy = ref(0);
 
+// Состояние для сфер-жанров
+interface GenreNode {
+    name: string;
+    x: number;       // Текущий X на экране
+    y: number;       // Текущий Y на экране
+    startX: number;  // Исходный X (база)
+    startY: number;  // Исходный Y (база)
+    scale: number;   // Динамический масштаб
+    opacity: number; // Динамическая прозрачность
+}
+
+interface GenreNode {
+    id: number | string; // Реальный ID из Postgres
+    name: string;
+    x: number;       
+    y: number;       
+    startX: number;  
+    startY: number;  
+    scale: number;   
+    opacity: number; 
+}
+
+const draggedGenreIndex = ref<number | null>(null);
+const genreDragOffset = ref({ x: 0, y: 0 });
+
+// Изначально пустой массив — он ждет ответа от сервера
+const genreNodes = ref<GenreNode[]>([]);
+
+const selectedGenreIds = ref<Array<number | string>>([]);
+// Временное хранилище стартовых координат каждого жанра в группе в момент mousedown
+const groupStartCoords = ref<Array<{ id: number | string; x: number; y: number }>>([]);
+
+
 const triggerSonarWave = () => {
     const id = waveIdCounter++;
     sonarWaves.value.push({ id });
@@ -143,15 +246,26 @@ const triggerSonarWave = () => {
     }, 1500);
 };
 
-onMounted(() => {
+onMounted(async () => {
+    try {
+        // Запрашиваем реальные жанры из базы данных
+        const genresData = await fetchGenresList();
+        
+        mapGenresToCloud(genresData);
 
+    } catch (err: any) {
+        console.error(err);
+        aiError.value = 'Не удалось синхронизировать облако жанров';
+    }
 });
 
 onUnmounted(() => {
 
-    // Очищаем слушатели перетаскивания
+    // Чистим абсолютно все слушатели мыши и перетаскивания
     document.removeEventListener('mousemove', onDrag);
     document.removeEventListener('mouseup', stopDrag);
+    document.removeEventListener('mousemove', onGenreDrag);
+    document.removeEventListener('mouseup', stopGenreDrag);
 });
 
 const generateNodeCoordinates = (role: 'user' | 'assistant', index: number) => {
@@ -448,11 +562,299 @@ const updateNodesPositions = () => {
 };
 
 
+// Автоматический расчет координат: ЗАМКНУТЫЙ КОНТУР
+const selectedLinesCoordinates = computed(() => {
+    if (selectedGenreIds.value.length < 2) return [];
+
+    const lines = [];
+    const halfWidth = window.innerWidth / 2;
+    const halfHeight = window.innerHeight / 2;
+
+    const orderedSelectedNodes: GenreNode[] = [];
+    selectedGenreIds.value.forEach(id => {
+        const foundNode = genreNodes.value.find(node => node.id?.toString() === id?.toString());
+        if (foundNode) orderedSelectedNodes.push(foundNode);
+    });
+
+    // Соединяем последовательно
+    for (let i = 0; i < orderedSelectedNodes.length - 1; i++) {
+        const current = orderedSelectedNodes[i];
+        const next = orderedSelectedNodes[i + 1];
+        if (current && next) {
+            lines.push({
+                x1: halfWidth + current.x, y1: halfHeight + current.y,
+                x2: halfWidth + next.x, y2: halfHeight + next.y
+            });
+        }
+    }
+
+    // ЗАМЫКАЕМ ЦЕПЬ: Соединяем самую последнюю сферу с самой первой
+    if (orderedSelectedNodes.length > 2) {
+        const first = orderedSelectedNodes[0];
+        const last = orderedSelectedNodes[orderedSelectedNodes.length - 1];
+        if (first && last) {
+            lines.push({
+                x1: halfWidth + last.x, y1: halfHeight + last.y,
+                x2: halfWidth + first.x, y2: halfHeight + first.y
+            });
+        }
+    }
+
+    return lines;
+});
+
+
+const lastMouseScreenPos = ref({ x: 0, y: 0 });
+
+const hasMovedDuringDrag = ref(false);
+
+
+let localGenreNodes: Array<{ id: number | string; x: number; y: number }> = [];
+let localGroupStartCoords: Array<{ id: number | string; x: number; y: number }> = [];
+
+// Временная переменная, чтобы зафиксировать, что именно мы тащим в рамках ТЕКУЩЕГО сеанса drag&drop
+const currentDragIds = ref<Array<number | string>>([]);
+
+// 1. НАЧАЛО ДРАГА
+const startGenreDrag = (event: MouseEvent, index: number) => {
+    if (isAiLoading.value) return; 
+
+    const genre = genreNodes.value[index];
+    if (!genre) return;
+    
+    draggedGenreIndex.value = index;
+    hasMovedDuringDrag.value = false;
+
+    // Считаем offset от центра
+    const mouseXFromCenter = event.clientX - window.innerWidth / 2;
+    const mouseYFromCenter = event.clientY - window.innerHeight / 2;
+    genreDragOffset.value = {
+        x: mouseXFromCenter - genre.x,
+        y: mouseYFromCenter - genre.y
+    };
+
+    // Фиксируем, ЧТО именно мы сейчас будем двигать, если мышка поползет
+    if (selectedGenreIds.value.includes(genre.id)) {
+        // Если схватились за уже выделенный кликом элемент — тащим всю накликанную группу
+        currentDragIds.value = [...selectedGenreIds.value];
+    } else {
+        // Если элемент не был выделен — тащим ТОЛЬКО его одного в режиме preview
+        currentDragIds.value = [genre.id];
+    }
+
+    // Создаем нереактивные копии для расчетов (защита от прыжков)
+    localGenreNodes = genreNodes.value.map(g => ({ id: g.id, x: g.x, y: g.y }));
+    localGroupStartCoords = genreNodes.value.map(g => ({ id: g.id, x: g.x, y: g.y }));
+
+    document.addEventListener('mousemove', onGenreDrag);
+    document.addEventListener('mouseup', stopGenreDrag);
+    event.preventDefault();
+};
+
+// 2. ПРОЦЕСС ДВИЖЕНИЯ МЫШИ
+const onGenreDrag = (event: MouseEvent) => {
+    if (draggedGenreIndex.value === null) return;
+    
+    const leaderGenre = localGenreNodes[draggedGenreIndex.value];
+    if (!leaderGenre) return;
+
+    const mouseXFromCenter = event.clientX - window.innerWidth / 2;
+    const mouseYFromCenter = event.clientY - window.innerHeight / 2;
+
+    const targetLeaderX = mouseXFromCenter - genreDragOffset.value.x;
+    const targetLeaderY = mouseYFromCenter - genreDragOffset.value.y;
+
+    const leaderStart = localGroupStartCoords.find(g => g.id === leaderGenre.id);
+    if (!leaderStart) return;
+
+    const moveDistance = Math.sqrt(
+        Math.pow(targetLeaderX - leaderStart.x, 2) + 
+        Math.pow(targetLeaderY - leaderStart.y, 2)
+    );
+
+    // Если это просто клик на месте (микро-сдвиг менее 5px) — не считаем это драгом
+    if (moveDistance < 5 && !hasMovedDuringDrag.value) return;
+    
+    // Как только сдвинулись сильнее — включается режим честного перетаскивания
+    hasMovedDuringDrag.value = true;
+
+    const deltaX = targetLeaderX - leaderStart.x;
+    const deltaY = targetLeaderY - leaderStart.y;
+
+    let maxEnergy = 0;
+
+    localGenreNodes.forEach((localNode, idx) => {
+        const targetNode = genreNodes.value[idx];
+        if (!targetNode) return;
+
+        // Двигаем ТОЛЬКО те ID, которые определились при mousedown в currentDragIds
+        if (currentDragIds.value.includes(localNode.id)) {
+            const startPos = localGroupStartCoords.find(g => g.id === localNode.id);
+            if (startPos) {
+                localNode.x = startPos.x + deltaX;
+                localNode.y = startPos.y + deltaY;
+            }
+
+            const coreTargetY = -110; 
+            const distanceToCore = Math.sqrt(localNode.x * localNode.x + (localNode.y - coreTargetY) * (localNode.y - coreTargetY));
+
+            if (distanceToCore < 150) {
+                const pullProgress = (150 - distanceToCore) / 150;
+                targetNode.scale = Math.max(0.6, 1 - pullProgress * 0.3); 
+                targetNode.opacity = Math.max(0.4, 1 - pullProgress * 0.5); 
+                maxEnergy = Math.max(maxEnergy, pullProgress * 0.7); 
+            } else {
+                targetNode.scale = 1.05; 
+                targetNode.opacity = 1;
+            }
+
+            // Применяем изменения координат
+            targetNode.x = localNode.x;
+            targetNode.y = localNode.y;
+        }
+    });
+
+    textEnergy.value = maxEnergy;
+};
+
+// 3. КОНЕЦ ДРАГА / КЛИК
+const stopGenreDrag = () => {
+    if (draggedGenreIndex.value === null) return;
+    
+    const leaderGenre = genreNodes.value[draggedGenreIndex.value];
+    
+    document.removeEventListener('mousemove', onGenreDrag);
+    document.removeEventListener('mouseup', stopGenreDrag);
+
+    // ОПРЕДЕЛЯЕМ: ЭТО БЫЛ ПРОСТО КЛИК (БЕЗ ДВИЖЕНИЯ)
+    if (!hasMovedDuringDrag.value && leaderGenre) {
+
+        const isAlreadySelected = selectedGenreIds.value.some(id => id.toString() === leaderGenre.id.toString());
+
+        if (isAlreadySelected) {
+            // Удаляем элемент, бережно сравнивая строки
+            selectedGenreIds.value = selectedGenreIds.value.filter(id => id.toString() !== leaderGenre.id.toString());
+        } else {
+            // Добавляем чистый ID
+            selectedGenreIds.value.push(leaderGenre.id);
+        }
+        
+        // Сбрасываем временные состояния и выходим
+        draggedGenreIndex.value = null;
+        currentDragIds.value = [];
+        localGenreNodes = [];
+        localGroupStartCoords = [];
+        return;
+    }
+
+    // ЕСЛИ ЭТО БЫЛО РЕАЛЬНОЕ ПЕРЕТАСКИВАНИЕ
+    // Засасываем в воронку ИИ только те элементы, которые реально перетаскивались (currentDragIds)
+    const draggedGenres = genreNodes.value.filter(g => currentDragIds.value.includes(g.id));
+    const coreTargetY = -110;
+
+    const distanceToCore = leaderGenre 
+        ? Math.sqrt(leaderGenre.x * leaderGenre.x + (leaderGenre.y - coreTargetY) * (leaderGenre.y - coreTargetY))
+        : 999;
+
+    // Если дотащили до центральной сферы ИИ (ближе 85px)
+    if (distanceToCore < 85 && draggedGenres.length > 0) {
+        const genreNames = draggedGenres.map(g => g.name).join(', ');
+
+        draggedGenres.forEach(genre => {
+            genre.scale = 0;
+            genre.opacity = 0;
+        });
+
+        
+        userMessage.value = `Подбери лучший фильм с жанрами: ${genreNames}`;
+        handleSendMessage();
+        selectedGenreIds.value = []; 
+
+        setTimeout(() => {
+            draggedGenres.forEach(genre => animateGenreReturn(genre));
+
+        }, 2000);
+    } else {
+        // Если бросили в случайном месте — просто плавно возвращаем обратно на свои исходные орбиты
+        draggedGenres.forEach(genre => animateGenreReturn(genre));
+    }
+
+    // Полная очистка стейта драга
+    draggedGenreIndex.value = null;
+    currentDragIds.value = [];
+    localGenreNodes = [];
+    localGroupStartCoords = [];
+    textEnergy.value = 0;
+};
+
+
+
+
+// Утилита для красивого тригонометрического возврата сферы на место
+const animateGenreReturn = (genre: GenreNode) => {
+    genre.scale = 1;
+    genre.opacity = 0.7;
+    genre.x = genre.startX;
+    genre.y = genre.startY;
+};
+
+const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) => {
+    const innerWidth = window.innerWidth;
+    
+    // СДВИГАЕМ ЕЩЕ ЧУТЬ ПРАВЕЕ: 
+    // Увеличили отступ от левого края с 200 до 250 пикселей.
+    const cloudCenterX = (-innerWidth / 2) + 250;
+    
+    // Высота остается прежней — в верхней левой части
+    const cloudCenterY = -220;
+
+    // Компактные шаги между сферами
+    const stepX = 125;
+    const stepY = 115;
+
+    // Количество колонок
+    const columnsCount = 3;
+
+    genreNodes.value = genres.map((genreObj, index) => {
+        const col = index % columnsCount;
+        const row = Math.floor(index / columnsCount);
+
+        // Расчет базовых координат
+        let finalX = cloudCenterX + (col - (columnsCount - 1) / 2) * stepX;
+        let finalY = cloudCenterY + (row - 1) * stepY;
+
+        // Эффект Sci-Fi смещения (шахматный порядок)
+        if (row % 2 === 0) {
+            finalX += 35; 
+        } else {
+            finalX -= 20; 
+        }
+        
+        finalY += (col % 2 === 0 ? 10 : -10);
+
+        return {
+            id: genreObj.id,
+            name: genreObj.name,
+            x: finalX,
+            y: finalY,
+            startX: finalX,
+            startY: finalY,
+            scale: 1,
+            opacity: 0.8
+        };
+    });
+};
 
 
 </script>
 
 <style scoped>
+@property --photon-angle {
+    syntax: '<angle>';
+    initial-value: 0deg;
+    inherits: false;
+}
+
 /* ============================================================
    ГЛАВНЫЙ ЭКРАН AI-КОМНАТЫ
    ============================================================ */
@@ -514,7 +916,6 @@ const updateNodesPositions = () => {
                 0 0 40px rgba(0, 242, 254, 0.8),
                 inset 0 0 10px rgba(0, 242, 254, 0.5);
     z-index: 4;
-
     transition: background-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
 }
 
@@ -528,8 +929,6 @@ const updateNodesPositions = () => {
     mix-blend-mode: screen;
     animation: liquidRotate 14s linear infinite;
     transform: translate(calc(var(--deform-x, 0px) * 0.6), calc(var(--deform-y, 0px) * 0.6));
-    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
                 background-color 0.8s ease-in-out,
                 border-color 0.8s ease-in-out,
@@ -546,8 +945,6 @@ const updateNodesPositions = () => {
     mix-blend-mode: screen;
     animation: liquidRotateRev 10s linear infinite;
     transform: translate(calc(var(--deform-x, 0px) * -0.3), calc(var(--deform-y, 0px) * -0.3));
-    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
-
     transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1),
                 background-color 0.8s ease-in-out,
                 border-color 0.8s ease-in-out,
@@ -568,8 +965,6 @@ const updateNodesPositions = () => {
     pointer-events: none;
     animation: liquidRotate 35s linear infinite, auraPulse 5s ease-in-out infinite alternate;
     transform: translate(calc(var(--deform-x, 0px) * 1.4), calc(var(--deform-y, 0px) * 1.4));
-    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
-
     transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1),
                 filter 0.8s ease-in-out,
                 background 0.8s ease-in-out;
@@ -582,46 +977,36 @@ const updateNodesPositions = () => {
     animation: coreThinkingPulse 1.4s ease-in-out infinite alternate;
 }
 
-/* 1. ГИГАНТСКАЯ ТУМАННОСТЬ: Полностью убираем цвет. Полупрозрачное, глубокое серо-черное марево */
 .ai-core.is-thinking .core-plasma-3 {
     animation: liquidRotate 10s linear infinite; 
-    filter: blur(90px) brightness(0.7); /* Приглушаем яркость, уводя в тень */
-    /* Мягкий монохромный градиент без капли синевы или оранжевого */
+    filter: blur(90px) brightness(0.7);
     background: radial-gradient(circle at center, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 60%, transparent 85%);
     transition: filter 0.8s ease-in-out, background 0.8s ease-in-out;
 }
 
-/* 2. ПЕРВАЯ ПЛАЗМА: Приглушенный стальной контур */
 .ai-core.is-thinking .core-plasma-1 {
     animation: liquidRotate 4s linear infinite;
-    border-color: rgba(255, 255, 255, 0.25); /* Тонкая, едва заметная белая нить */
-    box-shadow: 0 0 25px rgba(255, 255, 255, 0.15), 
-                inset 0 0 15px rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 0 25px rgba(255, 255, 255, 0.15), inset 0 0 15px rgba(255, 255, 255, 0.1);
     background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.08), transparent 75%);
     transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out, background-color 0.8s ease-in-out;
 }
 
-/* 3. ВТОРАЯ ПЛАЗМА: Мягкие серебристые блики */
 .ai-core.is-thinking .core-plasma-2 {
     animation: liquidRotateRev 3s linear infinite;
     border-color: rgba(255, 255, 255, 0.15);
     box-shadow: 0 0 15px rgba(255, 255, 255, 0.1);
-    background: transparent; /* Убираем цветные внутренние блики */
+    background: transparent;
     transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out, background-color 0.8s ease-in-out;
 }
 
-/* 4. СЕРДЦЕВИНА: Чистый, мягкий жемчужно-белый свет */
 .ai-core.is-thinking .core-nucleus {
-    background: #ffffff; /* Идеально чистый белый */
-    /* Дорогое матовое белое свечение вокруг ядра, подчеркивающее форму ртути */
+    background: #ffffff;
     box-shadow: 0 0 25px rgba(255, 255, 255, 0.7),
                 0 0 50px rgba(255, 255, 255, 0.2), 
                 inset 0 0 10px rgba(255, 255, 255, 0.3);
     transition: background-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
 }
-
-
-
 
 /* ============================================================
    ПАРЯЩИЕ НОДЫ-ГОЛОГРАММЫ (СООБЩЕНИЯ)
@@ -649,24 +1034,18 @@ const updateNodesPositions = () => {
     cursor: grab;
 }
 
-.ai-node:active {
-    cursor: grabbing;
-}
+.ai-node:active { cursor: grabbing; }
 
-/* Блокировка кликов по блеклым старым карточкам */
 .ai-node[style*="opacity: 0.0"], 
 .ai-node[style*="opacity: 0.1"] {
     pointer-events: none;
 }
 
 .ai-node:not(.is-dragging) {
-    transition: transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1),
-                opacity 0.5s ease-out;
+    transition: transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.5s ease-out;
 }
 
-.ai-node.is-dragging {
-    z-index: 100;
-}
+.ai-node.is-dragging { z-index: 100; }
 
 .ai-node.is-dragging .node-glass {
     transform: scale(1.05);
@@ -682,7 +1061,6 @@ const updateNodesPositions = () => {
     box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
 }
 
-/* Уникальные стили для колонок Пользователя и ИИ */
 .node-user .node-glass {
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-left: 3px solid rgba(255, 255, 255, 0.4);
@@ -728,6 +1106,37 @@ const updateNodesPositions = () => {
 }
 
 /* ============================================================
+   БЛОКИРОВКА ПРЫЖКОВ МАСШТАБА ПРИ ПЕРЕТАСКИВАНИИ (ДРАГЕ)
+   ============================================================ */
+
+/* Когда сфера в руке, мы полностью замораживаем её текущее состояние анимации покачивания, 
+   чтобы она не прыгала вверх/вниз при клике */
+.genre-dragging {
+    animation-play-state: paused !important;
+    transition: none !important;
+}
+
+/* Фиксируем масштаб колец во время драга */
+.genre-dragging .genre-glass {
+    animation-play-state: paused !important;
+    transform: scale(0.92) !important;
+}
+
+/* Фиксируем масштаб текста во время драга */
+.genre-dragging .genre-text {
+    transform: translate(-50%, -50%) scale(1.15) !important;
+    transition: none !important;
+}
+
+/* КРИТИЧЕСКИЙ ФИКС: Отключаем реакцию на мышь у всех вложенных элементов во время перетаскивания.
+   Курсор больше не будет "терять" саму сферу при наведении на текст, из-за чего происходил отскок. */
+.genre-dragging * {
+    pointer-events: none !important;
+}
+
+
+
+/* ============================================================
    ТЕРМИНАЛЬНАЯ СТРОКА ВВОДА СООБЩЕНИЙ
    ============================================================ */
 .ai-terminal-input-zone {
@@ -768,9 +1177,7 @@ const updateNodesPositions = () => {
     font-size: 14px;
     padding: 10px 0;
 }
-.ai-terminal-input::placeholder {
-    color: rgba(255, 255, 255, 0.25);
-}
+.ai-terminal-input::placeholder { color: rgba(255, 255, 255, 0.25); }
 
 .ai-send-btn {
     width: 40px;
@@ -791,6 +1198,7 @@ const updateNodesPositions = () => {
     box-shadow: 0 0 15px rgba(0, 242, 254, 0.4);
     color: #ffffff;
 }
+
 .ai-send-btn:disabled {
     opacity: 0.3;
     cursor: not-allowed;
@@ -798,20 +1206,254 @@ const updateNodesPositions = () => {
     color: rgba(255, 255, 255, 0.2);
 }
 
-.send-icon {
-    width: 16px;
-    height: 16px;
+.send-icon { 
+    width: 16px; 
+    height: 16px; 
 }
 
-.ai-terminal-error {
-    color: #ff6b6b;
-    font-size: 12px;
+.ai-terminal-error { 
+    color: #ff6b6b; 
+    font-size: 12px; 
+    text-align: center; 
+    margin-top: 10px; 
+}
+
+/* ============================================================РАДИАЛЬНЫЕ КОЛЬЦА СОНАРА (ЭХО-ЭФФЕКТ)============================================================ */
+
+.sonar-waves-container {
+    position: absolute;
+    width: 100px;
+    height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.sonar-wave {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 242, 254, 0.45);
+    box-shadow: 0 0 15px rgba(0, 242, 254, 0.2), inset 0 0 10px rgba(0, 242, 254, 0.1);
+    animation: sonarExpand 1.5s cubic-bezier(0.1, 0.8, 0.25, 1) forwards;
+    will-change: transform, opacity, filter;
+    transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
+}
+
+.ai-core-container:has(.is-thinking) .sonar-wave {
+    border-color: rgba(255, 255, 255, 0.35);
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.15), inset 0 0 10px rgba(255, 255, 255, 0.05);
+}
+    
+/* ============================================================KINETIC QUANTUM NET-SPHERE (ГЛАДКОЕ Sci-Fi СТЕКЛО)============================================================ */
+
+.genre-bubble {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    /* КРИТИЧЕСКИЙ ФИКС: Убираем transition для left и top, чтобы элемент не отставал и не прыгал */
+    transition: transform 0.5s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease;
+}
+
+.genre-bubble:not(.genre-dragging) {
+    /* Оставляем только плавность для масштаба и прозрачности в покое */
+    transition: transform 0.5s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease;
+}
+
+.genre-bubble:nth-child(2n) { 
+    animation-delay: -2s; 
+    animation-duration: 7s; 
+}
+
+.genre-bubble:nth-child(3n) { 
+    animation-delay: -4s; 
+    animation-duration: 5s; 
+}
+
+.genre-bubble:hover { 
+    cursor: grab; 
+}
+
+.genre-bubble:active { 
+    cursor: grabbing; 
+}
+
+/* ЦЕНТРАЛЬНЫЙ ГЛОБУС — ПОЛНОСТЬЮ ГЛАДКОЕ КИНЕМАТОГРАФИЧНОЕ СТЕКЛО */
+
+.genre-glass {
+    position: absolute;
+    width: 54px; 
+    height: 54px;
+    border-radius: 50%;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    transform-style: preserve-3d;
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    
+    /* Теперь покачивается само стекло внутри, не затрагивая координаты Drag&Drop контейнера */
+    animation: netSphereFloat 6s ease-in-out infinite alternate;
+}
+
+/* 4 НЕОНОВЫЕ ОРБИТЫ ВОКРУГ ГЛОБУСА */
+.genre-glass::before,
+.genre-glass::after,
+.hud-ring-1,
+.hud-ring-2 {
+    content: '';
+    position: absolute;
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    pointer-events: none;
+    
+    /* Четкая неоновая нить в покое */
+    border: 1px solid rgba(0, 242, 254, 0.25);
+    background: conic-gradient(from var(--photon-angle), transparent 80%, #ffffff 92%, #00f2fe 96%, transparent 100%);
+    
+    -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: destination-out;
+    mask-composite: exclude;
+    padding: 1px; 
+    box-shadow: 0 0 10px rgba(0, 242, 254, 0.15);
+    
+    /* Плавный переход для РАЗЛЕТА (width/height) и для ПОВОРОТА ОСЕЙ (transform) */
+    transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
+                height 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
+                transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), 
+                border-color 0.4s ease, 
+                box-shadow 0.4s ease;
+}
+
+/* Фиксированный наклон нитей в 3D пространстве */
+.genre-glass::before { transform: rotateX(68deg) rotateY(-30deg); animation: runPhotonNormal 9s linear infinite; }
+.genre-glass::after  { transform: rotateX(62deg) rotateY(35deg);  animation: runPhotonReverse 7s linear infinite; }
+.hud-ring-1          { transform: rotateX(15deg) rotateY(75deg);  animation: runPhotonNormal 11s linear infinite; }
+.hud-ring-2          { transform: rotateX(75deg) rotateY(0deg);   animation: runPhotonReverse 14s linear infinite; }
+
+/* ТЕКСТ ПОД СФЕРОЙ */
+.genre-text {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%); 
+    color: rgba(255, 255, 255, 0.9); 
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
     text-align: center;
-    margin-top: 10px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-shadow: 0 0 4px rgba(0, 242, 254, 0.5), 0 0 8px rgba(0, 242, 254, 0.2);
+    z-index: 3;
+    transition: color 0.3s ease, text-shadow 0.3s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.genre-text::after { display: none; }
+
+/* ============================================================
+   ХОВЕР-ЭФФЕКТ: СТРОГИЙ ВЗРЫВ ОРБИТ + ГИРОСКОП ОСЕЙ
+   ============================================================ */
+.genre-bubble:hover .genre-glass {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    
+    /* Запускаем непрерывное вращение всей конструкции вокруг своей оси */
+    animation: spinEntireSphere 8s linear infinite;
+}
+    
+.genre-bubble:hover .genre-glass::before,
+.genre-bubble:hover .genre-glass::after,
+.genre-bubble:hover .hud-ring-1,
+.genre-bubble:hover .hud-ring-2 {
+    /* Кольца хлестко разлетаются вширь */
+    width: 136px;
+    height: 136px;
+    border-color: rgba(0, 242, 254, 0.45);
+    
+    /* ВЕРНУЛИ: Те самые сочные Sci-Fi фотоны с красивыми неоновыми хвостами */
+    background: conic-gradient(from var(--photon-angle), transparent 50%, #ffffff 85%, #00f2fe 95%, transparent 100%);
+    
+    /* Возвращаем маску, чтобы линии оставались утонченными нитями */
+    -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: destination-out;
+    mask-composite: exclude;
+    padding: 1px; 
+    
+    box-shadow: 0 0 25px rgba(0, 242, 254, 0.55);
+}
+
+/* Изменяем наклоны каждой нити в 3D (Эффект гироскопа) + Разгоняем фотоны */
+.genre-bubble:hover .genre-glass::before { animation: runPhotonNormal 3.5s linear infinite; }
+.genre-bubble:hover .genre-glass::after  { animation: runPhotonReverse 2.5s linear infinite; }
+.genre-bubble:hover .hud-ring-1          { animation: runPhotonNormal 4.5s linear infinite; }
+.genre-bubble:hover .hud-ring-2          { animation: runPhotonReverse 5.5s linear infinite; }
+
+/* ВСПЫШКА ТЕКСТА В ЦЕНТРЕ ВЗРЫВА (Исправлены прыжки) */
+.genre-bubble:hover .genre-text {
+    color: #ffffff;
+    transform: translate(-50%, -50%) scale(1.15); 
+    text-shadow: 0 0 12px #00f2fe, 0 0 25px rgba(0, 242, 254, 0.8);
+}
+
+/* ============================================================
+    НОВЫЕ КИНЕТИЧЕСКИЕ АНИМАЦИИ ВРАЩЕНИЯ 3D-ОСЕЙ ПРИ ХОВЕРЕ
+   ============================================================ */
+@keyframes spinEntireSphere {
+    0% { 
+        transform: scale(0.92) rotateX(0deg) rotateY(0deg) rotateZ(0deg); 
+    }
+    100% { 
+        /* Плавно прокручиваем капсулу по всем осям, заставляя вложенные 3D-кольца 
+           эффектно и непрерывно кувыркаться в пространстве */
+        transform: scale(0.92) rotateX(360deg) rotateY(180deg) rotateZ(360deg); 
+    }
 }
 
 
-/* ============================================================ФОНОВАЯ КИБЕР-ПЫЛЬ============================================================ */
+/* ============================================================
+   ПЛАЗМЕННАЯ АУРА (ПОЛНАЯ ТЕМНОТА В ПОКОЕ + ВСПЫШКА ПРИ HOVER)
+   ============================================================ */
+.genre-pulse-glow {
+    position: absolute;
+    top: -15px;
+    left: -15px;
+    right: -15px;
+    bottom: -15px;
+    background: transparent;
+    filter: blur(14px);
+    z-index: 1;
+    pointer-events: none;
+    animation: none;
+    transition: background 0.4s cubic-bezier(0.25, 0.8, 0.25, 1),
+                filter 0.4s ease;
+}
+
+.genre-bubble:hover .genre-pulse-glow {
+    background: radial-gradient(circle at center, rgba(0, 242, 254, 0.35) 0%, rgba(255, 235, 160, 0.1) 48%, transparent 75%);
+    filter: blur(10px) brightness(1.2);
+    animation: liquidEnergy 4s ease-in-out infinite alternate,
+               deepGlowPulse 2.5s ease-in-out infinite alternate;
+}
+
+
 .cyber-dust-container {
     position: absolute;
     inset: 0;
@@ -826,173 +1468,147 @@ const updateNodesPositions = () => {
     border-radius: 50%;
     opacity: 0.2;
     box-shadow: 0 0 6px #00f2fe;
-    animation: riseIntoSpace 
-    linear infinite;
+    animation: riseIntoSpace linear infinite;
 }
-/* Динамическое усиление яркости лазерных нитей */
+
 .ai-room-page:has(.is-thinking) .line-assistant {
     stroke: rgba(0, 242, 254, 0.9);
     filter: drop-shadow(0 0 8px #00f2fe);
-    animation: laserPulseFast 0.6s
-    linear infinite;
-}
-/* ============================================================KEYFRAMES (АНИМАЦИИ)============================================================ */
-@keyframes coreDeepFloat {
-    0% { 
-        transform: translateY(12px) translateX(-5px) rotate(-2deg); 
-    }
-    50% { 
-        transform: translateY(-4px) translateX(6px) rotate(1deg); 
-    }
-    100% { 
-        transform: translateY(-18px) translateX(-3px) rotate(3deg); 
-    }
-}
-@keyframes liquidEnergy {
-    0% { 
-        border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; 
-    }
-    33% { 
-        border-radius: 70% 30% 52% 48% / 60% 40% 60% 40%; 
-    }
-    66% { 
-        border-radius: 50% 50% 34% 66% / 40% 60% 40% 60%; 
-    }
-    100% { 
-        border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; 
-    }
-}
-@keyframes deepGlowPulse {
-    0% { 
-        box-shadow: 0 0 30px rgba(0, 242, 254, 0.15), 0 0 60px rgba(0, 242, 254, 0.05); 
-    }
-    100% { 
-        box-shadow: 0 0 50px rgba(0, 242, 254, 0.35), 0 0 100px rgba(0, 242, 254, 0.15), inset 0 0 15px rgba(255, 255, 255, 0.05); 
-    }
-}
-@keyframes coreThinkingPulse {
-    0% { 
-        transform: scale(0.93); filter: saturate(1.2); 
-    }
-    100% { 
-        transform: scale(1.05); filter: saturate(1.5); 
-    }
-}
-@keyframes auraPulse {
-    0% { 
-        opacity: 0.3; 
-    }
-    100% { 
-        opacity: 0.8; 
-    }
-}
-@keyframes liquidRotate { 
-    100% { 
-        transform: rotate(360deg); 
-    } 
-}
-@keyframes liquidRotateRev { 
-    100% { 
-        transform: rotate(-360deg); 
-    } 
-}
-@keyframes riseIntoSpace {
-    0% { 
-        transform: translateY(0) scale(1); 
-        opacity: 0; 
-    }
-    20% { 
-        opacity: 0.4; 
-    }
-    80% { 
-        opacity: 0.2; 
-    }
-    100% { 
-        transform: translateY(-105vh) scale(0.3); 
-        opacity: 0; 
-    }
-}
-@keyframes laserPulseFast {
-    0% { 
-        stroke-dashoffset: 0; 
-    }
-    100% { 
-        stroke-dashoffset: -12; 
-    }
-}
-@keyframes cursorBlinkHardware {
-    0%, 100% { 
-        opacity: 1; 
-    }
-    50% { 
-        opacity: 0; 
-    }
-}
-@keyframes textShine {
-    0% { 
-        background-position: 0% 50%; 
-    }
-    100% { 
-        background-position: 200% 50%; 
-    }
+    animation: laserPulseFast 0.6s linear infinite;
 }
 
 
 /* ============================================================
-   РАДИАЛЬНЫЕ КОЛЬЦА СОНАРА (ЭХО-ЭФФЕКТ)
+    АКТУАЛЬНЫЕ БЕСШОВНЫЕ АНИМАЦИИ
    ============================================================ */
-.sonar-waves-container {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    z-index: 2; 
+@keyframes runPhotonNormal {
+    0% { --photon-angle: 0deg; }
+    100% { --photon-angle: 360deg; }
 }
 
-.sonar-wave {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    
-    /* 1. БАЗОВЫЙ ЦВЕТ (В ПОКОЕ): Неоновый бирюзовый */
-    border: 1.5px solid rgba(0, 242, 254, 0.45);
-    box-shadow: 0 0 15px rgba(0, 242, 254, 0.2),
-                inset 0 0 10px rgba(0, 242, 254, 0.1);
-    
-    animation: sonarExpand 1.5s cubic-bezier(0.1, 0.8, 0.25, 1) forwards;
-    will-change: transform, opacity, filter;
-    
-    /* Плавный переход цвета, если режим сменится прямо во время парения кольца */
-    transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
+@keyframes runPhotonReverse {
+    0% { --photon-angle: 360deg; }
+    100% { --photon-angle: 0deg; }
 }
 
-/* 2. ЦВЕТ В РЕЖИМЕ РАЗМЫШЛЕНИЙ: Платиново-белый глянец */
-/* Конструкция ищет .sonar-wave, только если у сферы активен класс .is-thinking */
-.ai-core-container:has(.is-thinking) .sonar-wave {
-    border-color: rgba(255, 255, 255, 0.35); /* Тонкое белое стальное кольцо */
-    box-shadow: 0 0 15px rgba(255, 255, 255, 0.15),
-                inset 0 0 10px rgba(255, 255, 255, 0.05);
+@keyframes netSphereFloat {
+    0% { transform: translateY(0px); }
+    50% { transform: translateY(-6px); }
+    100% { transform: translateY(2px); }
 }
 
 @keyframes sonarExpand {
-    0% {
-        transform: scale(0.6);
-        opacity: 0.9;
-        filter: blur(0px);
-    }
-    50% {
-        opacity: 0.4;
-        filter: blur(2px);
-    }
-    100% {
-        transform: scale(4.5);
-        opacity: 0;
-        filter: blur(12px); 
-    }
+    0% { transform: scale(0.6); opacity: 0.9; filter: blur(0px); }
+    50% { opacity: 0.4; filter: blur(2px); }
+    100% { transform: scale(4.5); opacity: 0; filter: blur(12px); }
+}
+
+@keyframes coreDeepFloat {
+    0% { transform: translateY(12px) translateX(-5px) rotate(-2deg); }
+    50% { transform: translateY(-4px) translateX(6px) rotate(1deg); }
+    100% { transform: translateY(-18px) translateX(-3px) rotate(3deg); }
+}
+
+@keyframes liquidEnergy {
+    0% { border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; }
+    33% { border-radius: 70% 30% 52% 48% / 60% 40% 60% 40%; }
+    66% { border-radius: 50% 50% 34% 66% / 40% 60% 40% 60%; }
+    100% { border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; }
+}
+
+@keyframes deepGlowPulse {
+    0% { box-shadow: 0 0 30px rgba(0, 242, 254, 0.15), 0 0 60px rgba(0, 242, 254, 0.05); }
+    100% { box-shadow: 0 0 50px rgba(0, 242, 254, 0.35), 0 0 100px rgba(0, 242, 254, 0.15), inset 0 0 15px rgba(255, 255, 255, 0.05); }
+}
+
+@keyframes coreThinkingPulse {
+    0% { transform: scale(0.93); filter: saturate(1.2); }
+    100% { transform: scale(1.05); filter: saturate(1.5); }
+}
+
+@keyframes auraPulse {
+    0% { opacity: 0.3; }
+    100% { opacity: 0.8; }
+}
+
+@keyframes liquidRotate { 100% { transform: rotate(360deg); } }
+@keyframes liquidRotateRev { 100% { transform: rotate(-360deg); } }
+
+@keyframes riseIntoSpace {
+    0% { transform: translateY(0) scale(1); opacity: 0; }
+    20% { opacity: 0.4; }
+    80% { opacity: 0.2; }
+    100% { transform: translateY(-105vh) scale(0.3); opacity: 0; }
+}
+
+@keyframes laserPulseFast {
+    0% { stroke-dashoffset: 0; }
+    100% { stroke-dashoffset: -12; }
+}
+
+/* ============================================================
+    АКЦЕНТИРОВАННАЯ ПОДСВЕТКА ВЫБРАННЫХ СФЕР
+   ============================================================ */
+
+/* Усиливаем свечение и разлет HUD-колец у выбранных сфер */
+.genre-selected .genre-glass::before,
+.genre-selected .genre-glass::after,
+.genre-selected .hud-ring-1,
+.genre-selected .hud-ring-2 {
+    border-color: #00f2fe !important;
+    /* Создаем плотный, многослойный неоновый взрыв энергии вокруг кольца */
+    box-shadow: 0 0 15px #00f2fe, 
+                0 0 30px rgba(0, 242, 254, 0.8), 
+                inset 0 0 15px rgba(0, 242, 254, 0.6) !important;
+    filter: brightness(1.3);
+}
+
+/* Делаем текст выбранного жанра максимально ярким и читаемым */
+.genre-selected .genre-text {
+    color: #ffffff !important;
+    font-weight: 800; /* Делаем шрифт чуть жирнее для акцента */
+    /* Эффект каления текста */
+    text-shadow: 0 0 8px #00f2fe, 
+                 0 0 18px #00f2fe, 
+                 0 0 35px rgba(0, 242, 254, 0.9) !important;
+}
+
+/* ДОБАВЛЯЕМ: Активируем фоновую плазменную ауру для выбранного элемента, 
+   чтобы он мягко подсвечивал пространство под собой */
+.genre-selected .genre-pulse-glow {
+    background: radial-gradient(circle at center, rgba(0, 242, 254, 0.5) 0%, rgba(0, 242, 254, 0.15) 50%, transparent 75%) !important;
+    filter: blur(12px) brightness(1.4);
+    opacity: 1 !important;
+}
+
+/* ДОБАВЛЯЕМ: Слегка увеличиваем выбранную сферу в покое, чтобы визуально выделить её масштаб */
+.genre-selected {
+    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important; /* Плавный пружинящий эффект при клике */
+}
+
+
+/* Эффект легкого притяжения к друг другу — когда группа тащится, мы также отключаем pointer-events у соседей */
+.genre-dragging ~ .genre-selected {
+    pointer-events: none;
+}
+
+/* ============================================================
+   КВАНТОВАЯ СЕТЬ (ФИКСИРОВАННАЯ ЛИНИЯ + ПЛАВНЫЙ СВЕТОВОЙ ШЛЕЙФ)
+   ============================================================ */
+.genre-quantum-net {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+}
+
+.quantum-net-line {
+    stroke-linecap: round;
+    /* Убрали все CSS-анимации, stroke-dashoffset и свойства штрихов */
+    
+    /* Мягкое неоновое каление вдоль всей линии */
+    filter: drop-shadow(0 0 3px #00f2fe) drop-shadow(0 0 7px rgba(0, 242, 254, 0.4));
+    opacity: 0.9;
 }
 
 
