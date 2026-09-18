@@ -163,11 +163,17 @@
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
 import { sendChatMessage, fetchGenresList, type ChatMessage } from '../services/aiService';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const getToken = () => localStorage.getItem('token');
+
+
 const userMessage = ref('');
 const isAiLoading = ref(false);
 const aiError = ref('');
 const chatHistory = ref<ChatMessage[]>([]);
 const aiThinkingText = ref('');
+
+const currentSessionId = ref<string | null>(null);
 
 // Состояние для перетаскивания
 const draggedNodeIndex = ref<number | null>(null);
@@ -176,7 +182,6 @@ const isDragging = ref(false);
 
 // Состояние скролла и перспективы
 const scrollOffset = ref(0);
-const maxScrollDepth = computed(() => 5000); 
 
 interface SonarWave { id: number; }
 const sonarWaves = ref<SonarWave[]>([]);
@@ -225,6 +230,12 @@ interface GenreNode {
     opacity: number; 
 }
 
+interface DbChatMessage {
+    role: 'user' | 'assistant';
+    content: string;
+    metaGenres: Array<number | string> | null;
+}
+
 const draggedGenreIndex = ref<number | null>(null);
 const genreDragOffset = ref({ x: 0, y: 0 });
 
@@ -234,6 +245,15 @@ const genreNodes = ref<GenreNode[]>([]);
 const selectedGenreIds = ref<Array<number | string>>([]);
 // Временное хранилище стартовых координат каждого жанра в группе в момент mousedown
 const groupStartCoords = ref<Array<{ id: number | string; x: number; y: number }>>([]);
+
+const hasMovedDuringDrag = ref(false);
+
+
+let localGenreNodes: Array<{ id: number | string; x: number; y: number }> = [];
+let localGroupStartCoords: Array<{ id: number | string; x: number; y: number }> = [];
+
+// Временная переменная, чтобы зафиксировать, что именно мы тащим в рамках ТЕКУЩЕГО сеанса drag&drop
+const currentDragIds = ref<Array<number | string>>([]);
 
 
 const triggerSonarWave = () => {
@@ -246,12 +266,122 @@ const triggerSonarWave = () => {
     }, 1500);
 };
 
+// ============================================================
+// API работы с чатом (согласовано с бэкендом)
+// ============================================================
+
+const createChatSession = async (userId: number, title: string) => {
+    const response = await fetch(`${API_URL}/chat/sessions`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getToken()}`
+        },
+        body: JSON.stringify({ 
+            userId,       // ✅ так
+            title 
+        })
+    });
+
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Ошибка создания сессии');
+    }
+
+    return await response.json(); // вернёт { id, userId, title, createdAt }
+};
+
+const fetchChatHistory = async (sessionId: string | number | null): Promise<DbChatMessage[]> => {
+    if (!sessionId) throw new Error('sessionId не задан');
+
+    const response = await fetch(`${API_URL}/chat/sessions/${sessionId}/messages`, {
+        method: 'GET',
+        headers: { 'Authorization': `Bearer ${getToken()}` }
+    });
+
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Ошибка загрузки истории');
+    }
+
+    return await response.json();
+};
+
+const saveChatMessageToDb = async (
+    sessionId: string | number | null,
+    role: 'user' | 'assistant',
+    content: string,
+    genreIds?: Array<number | string>
+) => {
+    if (!sessionId) throw new Error('sessionId не задан');
+
+    const response = await fetch(`${API_URL}/chat/messages`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getToken()}`
+        },
+        body: JSON.stringify({
+            sessionId,      // ✅ так (не chat_sessions_id)
+            role,
+            content,
+            genreIds        // ✅ так (не meta_genres)
+        })
+    });
+
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Ошибка сохранения сообщения');
+    }
+
+    return await response.json();
+};
+
+// ИСТОРИЯ: Функция инициализации сессии и загрузки логов сообщений
+const initChatSession = async () => {
+    try {
+        const sessionData = await createChatSession(1, 'Сессия ИИ ' + new Date().toLocaleDateString());
+        currentSessionId.value = sessionData.id;
+
+        const savedMessages: DbChatMessage[] = await fetchChatHistory(sessionData.id);
+
+        if (savedMessages && savedMessages.length > 0) {
+            savedMessages.forEach((msg) => {
+                const role: 'user' | 'assistant' = msg.role === 'user' ? 'user' : 'assistant';
+                chatHistory.value.push({ role, content: msg.content });
+
+                const index = activeNodes.value.length;
+                const coords = generateNodeCoordinates(role, index);
+                
+                activeNodes.value.push({
+                    role,
+                    content: msg.content,
+                    x: coords.x,
+                    y: coords.y,
+                    z: coords.z,
+                    scale: coords.scale,
+                    opacity: coords.opacity
+                });
+            });
+
+            await nextTick();
+            setTimeout(() => updateNodesPositions(), 100);
+        }
+    } catch (err) {
+        console.error('Ошибка при инициализации истории чата:', err);
+        aiError.value = 'Не удалось синхронизировать облако истории';
+    }
+};
+
+
 onMounted(async () => {
     try {
         // Запрашиваем реальные жанры из базы данных
         const genresData = await fetchGenresList();
         
         mapGenresToCloud(genresData);
+
+        await initChatSession();
 
     } catch (err: any) {
         console.error(err);
@@ -351,6 +481,9 @@ const handleSendMessage = async () => {
     if (!userMessage.value.trim() || isAiLoading.value) return;
 
     const currentText = userMessage.value;
+
+    const snapshotGenreIds = [...selectedGenreIds.value]; 
+
     aiError.value = '';
     isAiLoading.value = true;
     userMessage.value = '';
@@ -382,6 +515,17 @@ activeNodes.value.push({
     updateNodesPositions();
 }, 50); 
 
+if (currentSessionId.value) {
+        await saveChatMessageToDb(
+            currentSessionId.value, 
+            'user', 
+            currentText, 
+            snapshotGenreIds // Массив ID жанров уйдет в meta_genres базы данных
+        ).catch(err => console.error('Ошибка сохранения сообщения юзера:', err));
+    }
+
+    selectedGenreIds.value = []; 
+
     try {
         sonarWaves.value = [];
 
@@ -396,19 +540,27 @@ activeNodes.value.push({
         const aiIndex = activeNodes.value.length;
         const aiCoords = generateNodeCoordinates('assistant', aiIndex);
         activeNodes.value.push({
-    role: 'assistant',
-    content: aiReply,
-    x: aiCoords.x,
-    y: aiCoords.y,
-    z: aiCoords.z, 
-    scale: aiCoords.scale,
-    opacity: aiCoords.opacity
-});
+            role: 'assistant',
+            content: aiReply,
+            x: aiCoords.x,
+            y: aiCoords.y,
+            z: aiCoords.z, 
+            scale: aiCoords.scale,
+            opacity: aiCoords.opacity
+        });
 
         await nextTick();
         setTimeout(() => {
-    updateNodesPositions();
-}, 50);
+            updateNodesPositions();
+    }, 50);
+
+        if (currentSessionId.value) {
+            await saveChatMessageToDb(
+                currentSessionId.value, 
+                'assistant', 
+                aiReply
+            ).catch(err => console.error('Ошибка сохранения сообщения ИИ:', err));
+        }
 
     } catch (err: any) {
         aiError.value = err.message || 'Сбой канала связи с ИИ';
@@ -602,18 +754,6 @@ const selectedLinesCoordinates = computed(() => {
 
     return lines;
 });
-
-
-const lastMouseScreenPos = ref({ x: 0, y: 0 });
-
-const hasMovedDuringDrag = ref(false);
-
-
-let localGenreNodes: Array<{ id: number | string; x: number; y: number }> = [];
-let localGroupStartCoords: Array<{ id: number | string; x: number; y: number }> = [];
-
-// Временная переменная, чтобы зафиксировать, что именно мы тащим в рамках ТЕКУЩЕГО сеанса drag&drop
-const currentDragIds = ref<Array<number | string>>([]);
 
 // 1. НАЧАЛО ДРАГА
 const startGenreDrag = (event: MouseEvent, index: number) => {

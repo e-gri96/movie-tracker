@@ -7,6 +7,7 @@ import { getLogin, saveLogin, resetPassword, getSecretQuestion } from './control
 import { getAllMovies, getMovies, addMovies, addRatings, updateStatus } from './controllers/movies.js';
 import { chatWithLLM } from './controllers/chatController.js';
 import { getGenres } from './controllers/genres.js';
+import { createChatSession, saveChatMessage, getChatHistory } from './controllers/chatHistory.js'
 
 dotenv.config();
 
@@ -37,6 +38,10 @@ app.put('/api/watch-history', authenticate, updateStatus);
 app.post('/api/chat', authenticate, chatWithLLM);
 
 app.get('/api/genres', authenticate, getGenres)
+
+app.post('/api/chat/sessions', authenticate, createChatSession);
+app.post('/api/chat/messages', authenticate, saveChatMessage);
+app.get('/api/chat/sessions/:sessionId/messages', authenticate, getChatHistory);
 
 // =============================================
 // ЗАПУСК СЕРВЕРА ПОСЛЕ ГОТОВНОСТИ ТУННЕЛЯ

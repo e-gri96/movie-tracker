@@ -6,6 +6,18 @@ export interface ChatMessage {
     content: string;
 }
 
+export interface ChatSession {
+    id: string;
+    title: string;
+    created_at?: string;
+}
+
+export interface SavedMessage {
+    role: 'user' | 'assistant';
+    content: string;
+    metaGenres?: number[];
+}
+
 /**
  * Отправляет сообщение роботу-ассистенту с сохранением истории контекста
  * @param message Текущий текст сообщения от пользователя
@@ -92,4 +104,90 @@ export const fetchGenresList = async (): Promise<Array<{ id: number | string; na
     }
     
     return await response.json();
+};
+
+
+export const createChatSession = async (userId: number, title: string): Promise<ChatSession> => {
+    const token = localStorage.getItem('token');
+
+    try {
+        const response = await fetch('/api/sessions', {
+            method: 'POST',
+            headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        },
+            body: JSON.stringify({ userId, title })
+        });
+        
+        if (!response.ok) throw new Error('Сбой сети');
+        
+        const data = await response.json();
+        return Array.isArray(data) ? data[0] : data;
+    } catch (error) {
+        console.error('Ошибка aiService при создании сессии:', error);
+        throw new Error('Не удалось запустить сессию чата');
+    }
+};
+
+
+export const saveChatMessageToDb = async (
+        sessionId: string, 
+        role: 'user' | 'assistant', 
+        content: string, 
+        genreIds: Array<number | string> = []
+    ): Promise<void> => {
+        const token = localStorage.getItem('token');
+    try {
+        // Защита от NaN при маппинге ID
+        const validGenreIds = genreIds
+            .map(id => Number(id))
+            .filter(id => !isNaN(id));
+
+        const response = await fetch('/api/messages', {
+            method: 'POST',
+            headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        },
+            body: JSON.stringify({
+                sessionId,
+                role,
+                content,
+                genreIds: validGenreIds
+            })
+        });
+
+        // КРИТИЧЕСКИЙ ФИКС: Если бэкенд вернул 500 или 400, выбрасываем ошибку в catch
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(`Сервер вернул код ${response.status}: ${JSON.stringify(errData)}`);
+        }
+    } catch (error) {
+        console.error('Ошибка aiService при сохранении сообщения:', error);
+        throw error; // Пробрасываем выше, чтобы компонент знал о беде
+    }
+};
+
+
+export const fetchChatHistory = async (sessionId: string | number): Promise<any[]> => {
+    const token = localStorage.getItem('token');
+
+    try {
+        const response = await fetch(`/api/history/${sessionId}`,{
+            method: 'GET',
+            headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        },
+        });
+        if (!response.ok) {
+            console.error(`Бэкенд ответил ошибкой при загрузке истории. Статус: ${response.status}`);
+            return [];
+        }
+        return await response.json();
+    } catch (error) {
+        console.error('Ошибка aiService при загрузке истории:', error);
+        return [];
+    }
 };
