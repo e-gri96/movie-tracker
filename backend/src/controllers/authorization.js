@@ -24,7 +24,10 @@ export const getLogin = async (req, res) => {
             const loginSuccsess = await bcrypt.compare(password, user.password)
             if(loginSuccsess) {
                 const token = jwt.sign(
-                    { users_id: user.users_id},
+                    { 
+                        users_id: user.users_id,
+                        login: user.login 
+                    },  
                     process.env.JWT_SECRET,
                     { expiresIn: '7d' }
                 );
@@ -73,7 +76,10 @@ export const saveLogin = async (req, res) => {
         const user = rows[0]
 
         const token = jwt.sign(
-            { users_id: user.users_id},
+            { 
+                users_id: user.users_id,
+                login: user.login 
+            },  
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
@@ -127,7 +133,10 @@ export const resetPassword = async (req, res) => {
             await pool.query(sql, values)
 
             const token = jwt.sign(
-                { users_id: user.users_id},
+                { 
+                    users_id: user.users_id,
+                    login: user.login 
+                },
                 process.env.JWT_SECRET,
                 { expiresIn: '7d' }
             );

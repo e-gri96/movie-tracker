@@ -4,7 +4,7 @@ export const chatWithLLM = async (req, res) => {
     try {
         // Ожидаем от фронтенда текущее сообщение И массив предыдущей истории чата
         const { message, history = [] } = req.body;
-        const userName = req.user?.login || `User_${req.user?.users_id || 'Guest'}`;
+        const userName = req.user?.login;
 
         if (!message) {
             return res.status(400).json({ error: 'Сообщение обязательно' });
