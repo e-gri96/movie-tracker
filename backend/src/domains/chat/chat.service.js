@@ -18,10 +18,20 @@ const parseAiMoviePayload = (responseText) => {
   try {
     const parsed = JSON.parse(rawJson);
 
+    if (Array.isArray(parsed)) {
+      return { answer: 'Вот подборка фильмов по твоему запросу.', movies: parsed };
+    }
+
     if (parsed && typeof parsed === 'object') {
+      const alternativeMovies = Array.isArray(parsed.recommendations)
+        ? parsed.recommendations
+        : Array.isArray(parsed.movies)
+          ? parsed.movies
+          : [];
+
       return {
         answer: typeof parsed.answer === 'string' ? parsed.answer : cleanedResponse,
-        movies: Array.isArray(parsed.movies) ? parsed.movies : [],
+        movies: alternativeMovies,
       };
     }
   } catch {
@@ -84,12 +94,16 @@ export const processChatRequest = async ({ message, history = [], userName, res 
     Отвечай кратко (до 2-4 предложений), по делу, но с лёгким юмором.
     Если пользователь спрашивает о фильмах — советуй шедевры, но основывайся на реальных данных в интернете, не ври.
     Если пользователь просит подобрать или найти фильм, всегда отвечай ТОЛЬКО валидным JSON без лишнего текста.
+    ВАЖНО: название фильма в поле "title" должно быть на русском языке.
+    Если у фильма есть русское название — используй именно его.
+    ВАЖНО: возвращай массив из нескольких фильмов, если их действительно несколько и они подходят под запрос.
     Структура JSON:
     {
       "answer": "короткий текст ответа пользователю",
       "movies": [
         {
-          "title": "название фильма",
+          "title_ru": "русское название фильма",
+          "title": "русское название фильма",
           "year": 2021,
           "genres": ["жанр 1", "жанр 2"],
           "link": "https://...",

@@ -21,14 +21,37 @@ const normalizeGenreList = (rawValue) => {
   return [];
 };
 
-const normalizeMoviePayload = (movie = {}) => ({
-  title: String(movie.title || movie.name || '').trim(),
-  year: Number(movie.year || movie.release_year || (movie.date ? new Date(movie.date).getFullYear() : 0)),
-  link: String(movie.link || movie.url || '').trim(),
-  poster: String(movie.poster || movie.image || '').trim(),
-  comment: String(movie.comment || `Рекомендовано ИИ в библиотеку ${new Date().toISOString().slice(0, 10)}`).trim(),
-  genres: normalizeGenreList(movie.genres || movie.genres_name || movie.genre),
-});
+const normalizeMoviePayload = (movie = {}) => {
+  const title = String(
+    movie.title_ru
+    || movie.ru_title
+    || movie.russian_title
+    || movie.localized_title
+    || movie.title
+    || movie.name
+    || movie.original_title
+    || ''
+  ).trim();
+
+  return {
+    title,
+    year: Number(
+      movie.year
+      || movie.release_year
+      || movie.releaseYear
+      || (movie.date ? new Date(movie.date).getFullYear() : 0)
+      || 0
+    ),
+    link: String(movie.link || movie.url || movie.imdb || '').trim(),
+    poster: String(movie.poster || movie.image || movie.poster_url || '').trim(),
+    comment: String(
+      movie.comment
+      || movie.reason
+      || `Рекомендовано ИИ в библиотеку ${new Date().toISOString().slice(0, 10)}`
+    ).trim(),
+    genres: normalizeGenreList(movie.genres || movie.genres_ru || movie.genres_name || movie.genre || movie.tags),
+  };
+};
 
 export const getAllMoviesService = async () => {
   const sql = `
@@ -114,7 +137,7 @@ export const addMoviesService = async ({ users_id, title, year, link, comment, p
   const moviesId = movieRows[0].movies_id;
 
   for (const genre of rawGenres) {
-    const genreListSql = `SELECT genres_id FROM genres WHERE LOWER(name) = LOWER($1) LIMIT 1`;
+    const genreListSql = `SELECT genres_id, name FROM public.genres WHERE LOWER(name) = LOWER($1) LIMIT 1`;
     const genreResult = await pool.query(genreListSql, [genre]);
 
     if (genreResult.rows.length === 0) {
@@ -122,7 +145,17 @@ export const addMoviesService = async ({ users_id, title, year, link, comment, p
     }
 
     const genresId = genreResult.rows[0].genres_id;
-    await pool.query(`INSERT INTO movie_genres (movies_id, genres_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [moviesId, genresId]);
+    const existingRelation = await pool.query(
+      `SELECT 1 FROM public.movie_genres WHERE movies_id = $1 AND genres_id = $2 LIMIT 1`,
+      [moviesId, genresId],
+    );
+
+    if (existingRelation.rows.length === 0) {
+      await pool.query(
+        `INSERT INTO public.movie_genres (movies_id, genres_id, created_at) VALUES ($1, $2, NOW())`,
+        [moviesId, genresId],
+      );
+    }
   }
 
   return { message: 'Фильм успешно добавлен', inserted: true, movies_id: moviesId };
