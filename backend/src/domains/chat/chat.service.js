@@ -2,7 +2,61 @@ import { getLLMResponse } from '../../services/llmService.js';
 import pool from '../../db/database.js';
 import { saveAiMovieRecommendationsService } from '../movies/movies.service.js';
 
-const parseAiMoviePayload = (responseText) => {
+const normalizeMovieTitle = (title) => String(title || '')
+  .replace(/^[«\"'“”]+|[«\"'“”]+$/g, '')
+  .replace(/\s+/g, ' ')
+  .replace(/\s+\((\d{4})\)$/, '')
+  .trim();
+
+const extractRequestedGenres = (requestText) => {
+  const fallbackGenres = [];
+  const genresBlock = String(requestText || '').match(/жанры?\s*[:\-]?\s*([А-Яа-яЁё, /]+?)(?:\.|\?|!|$)/i);
+
+  if (genresBlock?.[1]) {
+    fallbackGenres.push(...genresBlock[1].split(/[\s,]+/).filter(Boolean));
+  }
+
+  const keywordMap = [
+    { keywords: ['мистика', 'мистический', 'ужас'], genre: 'мистика' },
+    { keywords: ['семейный', 'семья', 'детский'], genre: 'семейный' },
+    { keywords: ['военный', 'война'], genre: 'военный' },
+    { keywords: ['триллер'], genre: 'триллер' },
+    { keywords: ['драма'], genre: 'драма' },
+    { keywords: ['комедия'], genre: 'комедия' },
+    { keywords: ['приключения', 'приключенческий'], genre: 'приключения' },
+  ];
+
+  for (const item of keywordMap) {
+    const found = item.keywords.find((keyword) => String(requestText || '').toLowerCase().includes(keyword.toLowerCase()));
+    if (found) {
+      fallbackGenres.push(item.genre);
+    }
+  }
+
+  return [...new Set(fallbackGenres.map((genre) => genre.toLowerCase()))].slice(0, 3);
+};
+
+const parsePlainTextMovieRecommendations = (responseText, requestText) => {
+  const matches = [...String(responseText || '').matchAll(/(?:«|\")?([А-Яа-яЁёA-Za-z0-9 .,'’()—-]+?)(?:«|\")?\s*\((\d{4})\)/g)];
+
+  if (!matches.length) {
+    return [];
+  }
+
+  const requestedGenres = extractRequestedGenres(requestText);
+
+  return matches.slice(0, 5).map((match) => ({
+    title_ru: normalizeMovieTitle(match[1]),
+    title: normalizeMovieTitle(match[1]),
+    year: Number(match[2]),
+    genres: requestedGenres.length ? requestedGenres : ['драма'],
+    link: '',
+    poster: '',
+    comment: 'Рекомендация добавлена автоматически из текста ответа ИИ.',
+  }));
+};
+
+const parseAiMoviePayload = (responseText, requestText) => {
   if (!responseText || typeof responseText !== 'string') {
     return { answer: '', movies: [] };
   }
@@ -35,7 +89,16 @@ const parseAiMoviePayload = (responseText) => {
       };
     }
   } catch {
-    // noop: fallback to plain text response if LLM did not return strict JSON
+    // noop: fallback to plain text extraction if model ignored JSON format.
+  }
+
+  const plainTextMovies = parsePlainTextMovieRecommendations(cleanedResponse, requestText);
+
+  if (plainTextMovies.length) {
+    return {
+      answer: cleanedResponse,
+      movies: plainTextMovies,
+    };
   }
 
   return { answer: cleanedResponse, movies: [] };
@@ -130,7 +193,7 @@ export const processChatRequest = async ({ message, history = [], userName, res 
     res.write(`data: ${JSON.stringify({ type: 'thinking', chunk: reasoningChunk })}\n\n`);
   });
 
-  const aiPayload = parseAiMoviePayload(result.content);
+  const aiPayload = parseAiMoviePayload(result.content, message);
   const savedMovies = aiPayload.movies.length > 0 ? await saveAiMovieRecommendationsService(aiPayload.movies) : { added: [], skipped: [] };
 
   res.write(`data: ${JSON.stringify({
