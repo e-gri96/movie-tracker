@@ -3,9 +3,11 @@ import pool from '../../db/database.js';
 import { saveAiMovieRecommendationsService } from '../movies/movies.service.js';
 
 const normalizeMovieTitle = (title) => String(title || '')
+  .replace(/[*_~]/g, '')
   .replace(/^[«\"'“”]+|[«\"'“”]+$/g, '')
   .replace(/\s+/g, ' ')
   .replace(/\s+\((\d{4})\)$/, '')
+  .replace(/[.,!?]+$/g, '')
   .trim();
 
 const extractRequestedGenres = (requestText) => {
@@ -37,7 +39,12 @@ const extractRequestedGenres = (requestText) => {
 };
 
 const parsePlainTextMovieRecommendations = (responseText, requestText) => {
-  const matches = [...String(responseText || '').matchAll(/(?:«|\")?([А-Яа-яЁёA-Za-z0-9 .,'’()—-]+?)(?:«|\")?\s*\((\d{4})\)/g)];
+  const sanitizedText = String(responseText || '')
+    .replace(/\*\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const matches = [...sanitizedText.matchAll(/([А-Яа-яЁёA-Za-z0-9«»\"“”'’ .,'—-]+?)\s*\((\d{4})\)/g)];
 
   if (!matches.length) {
     return [];
@@ -53,7 +60,7 @@ const parsePlainTextMovieRecommendations = (responseText, requestText) => {
     link: '',
     poster: '',
     comment: 'Рекомендация добавлена автоматически из текста ответа ИИ.',
-  }));
+  })).filter((movie) => movie.title_ru && movie.year);
 };
 
 const parseAiMoviePayload = (responseText, requestText) => {
