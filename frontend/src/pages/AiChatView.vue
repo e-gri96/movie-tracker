@@ -154,6 +154,8 @@
             </form>
             <p v-if="aiError" class="ai-terminal-error">{{ aiError }}</p>
         </div>
+
+        <FloatingMovieListButton :show-on-routes="['/ai-chat']" />
     </div>
 </template>
 
@@ -163,6 +165,7 @@
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
 import { chatApi } from '@/api/chatApi';
 import { api } from '@/api/client';
+import FloatingMovieListButton from '@/components/FloatingMovieListButton.vue';
 import { sendChatMessage, fetchGenresList, type ChatMessage } from '../services/aiService';
 
 
