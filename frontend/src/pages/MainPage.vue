@@ -75,8 +75,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
+import { useAuth } from '@/composables/useAuth';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const { login, register, isAuthenticated: isAuthEnabled, logout } = useAuth();
 
 const isIntro = ref(!localStorage.getItem('token'));
 const showModal = ref(false);
@@ -105,7 +106,7 @@ const menuItems = [
 
 // Функция проверки токена
 const checkAuth = () => {
-    isAuthenticated.value = !!localStorage.getItem('token');
+    isAuthenticated.value = isAuthEnabled.value;
 };
 
 // Клик по кнопке питания
@@ -127,7 +128,7 @@ const handleMenuClick = (path: string) => {
     showMenu.value = false;
     
     if (path === 'logout') {
-        localStorage.removeItem('token');
+        logout();
         checkAuth();
         window.location.reload();
         return;
@@ -163,26 +164,20 @@ const handleSubmit = async () => {
     loading.value = true;
     error.value = '';
 
-    const endpoint = isLoginMode.value ? '/auth/login' : '/auth/register';
-    const body = isLoginMode.value
-        ? { login: form.value.login, password: form.value.password }
-        : form.value;
-
     try {
-        const response = await fetch(`${API_URL}${endpoint}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
+            const data = isLoginMode.value
+                ? await login({
+                login: form.value.login,
+                password: form.value.password,
+            })
+                : await register({
+                login: form.value.login,
+                password: form.value.password,
+                secret_question: form.value.secret_question,
+                secret_answer: form.value.secret_answer,
+            });
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.error || 'Ошибка');
-        }
-
-        localStorage.setItem('token', data.token);
-        checkAuth(); // ← Обновляем isAuthenticated
+            checkAuth(); // ← Обновляем isAuthenticated
         justAuthorized.value = true;
         form.value.login = '';
         form.value.password = '';

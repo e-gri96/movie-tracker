@@ -32,8 +32,20 @@ const createSshTunnel = async () => {
             host: process.env.SSH_HOST,
             port: parseInt(process.env.SSH_PORT || '22'),
             username: process.env.SSH_USER,
-            privateKey: fs.readFileSync('C:\\Users\\WH-PC\\.ssh\\id_rsa_nopass')
         };
+
+        const privateKeyPath = process.env.SSH_PRIVATE_KEY_PATH || 'C:\\Users\\WH-PC\\.ssh\\id_rsa_nopass';
+        const sshPrivateKey = process.env.SSH_PRIVATE_KEY;
+
+        if (sshPrivateKey) {
+            sshOptions.privateKey = sshPrivateKey;
+        } else if (fs.existsSync(privateKeyPath)) {
+            sshOptions.privateKey = fs.readFileSync(privateKeyPath);
+        }
+
+        if (process.env.SSH_PASSWORD) {
+            sshOptions.password = process.env.SSH_PASSWORD;
+        }
 
         const forwardOptions = {
             srcAddr: '127.0.0.1',

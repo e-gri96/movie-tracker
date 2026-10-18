@@ -161,10 +161,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
+import { chatApi } from '@/api/chatApi';
+import { api } from '@/api/client';
 import { sendChatMessage, fetchGenresList, type ChatMessage } from '../services/aiService';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-const getToken = () => localStorage.getItem('token');
 
 
 const userMessage = ref('');
@@ -233,7 +232,7 @@ interface GenreNode {
 interface DbChatMessage {
     role: 'user' | 'assistant';
     content: string;
-    metaGenres: Array<number | string> | null;
+    metaGenres?: Array<number | string> | null;
 }
 
 const draggedGenreIndex = ref<number | null>(null);
@@ -271,40 +270,13 @@ const triggerSonarWave = () => {
 // ============================================================
 
 const createChatSession = async (userId: number, title: string) => {
-    const response = await fetch(`${API_URL}/chat/sessions`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`
-        },
-        body: JSON.stringify({ 
-            userId,       // ✅ так
-            title 
-        })
-    });
-
-    if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Ошибка создания сессии');
-    }
-
-    return await response.json(); // вернёт { id, userId, title, createdAt }
+    return await chatApi.createSession({ userId, title });
 };
 
 const fetchChatHistory = async (sessionId: string | number | null): Promise<DbChatMessage[]> => {
     if (!sessionId) throw new Error('sessionId не задан');
 
-    const response = await fetch(`${API_URL}/chat/sessions/${sessionId}/messages`, {
-        method: 'GET',
-        headers: { 'Authorization': `Bearer ${getToken()}` }
-    });
-
-    if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Ошибка загрузки истории');
-    }
-
-    return await response.json();
+    return await chatApi.getHistory(sessionId);
 };
 
 const saveChatMessageToDb = async (
@@ -315,26 +287,12 @@ const saveChatMessageToDb = async (
 ) => {
     if (!sessionId) throw new Error('sessionId не задан');
 
-    const response = await fetch(`${API_URL}/chat/messages`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`
-        },
-        body: JSON.stringify({
-            sessionId,      // ✅ так (не chat_sessions_id)
-            role,
-            content,
-            genreIds        // ✅ так (не meta_genres)
-        })
+    return await chatApi.saveMessage({
+        sessionId,
+        role,
+        content,
+        genreIds,
     });
-
-    if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Ошибка сохранения сообщения');
-    }
-
-    return await response.json();
 };
 
 // ИСТОРИЯ: Функция инициализации сессии и загрузки логов сообщений

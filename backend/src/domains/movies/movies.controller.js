@@ -1,0 +1,71 @@
+import {
+  getAllMoviesService,
+  getMoviesService,
+  addMoviesService,
+  addRatingsService,
+  updateStatusService,
+} from './movies.service.js';
+
+export const getAllMoviesController = async (req, res) => {
+  try {
+    const rows = await getAllMoviesService();
+
+    if (rows.length === 0) {
+      return res.status(200).json({ message: 'К сожалению, библиотека еще пуста' });
+    }
+
+    return res.status(200).json(rows);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка получения списка фильмов' });
+  }
+};
+
+export const getMoviesController = async (req, res) => {
+  const user = req.body.login;
+
+  try {
+    const rows = await getMoviesService({ login: user });
+
+    if (rows.length === 0) {
+      return res.status(200).json({ message: 'У вас нет фильмов, которые вы хотите посмотреть. Давайте добавим?' });
+    }
+
+    return res.status(200).json(rows);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка получения фильмов пользователя' });
+  }
+};
+
+export const addMoviesController = async (req, res) => {
+  const payload = req.body;
+
+  try {
+    const result = await addMoviesService(payload);
+    return res.status(200).json(result);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка добавления фильма' });
+  }
+};
+
+export const addRatingsController = async (req, res) => {
+  try {
+    const result = await addRatingsService(req.body);
+    return res.status(200).json(result);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка добавления оценки' });
+  }
+};
+
+export const updateStatusController = async (req, res) => {
+  try {
+    const result = await updateStatusService(req.body);
+    return res.status(200).json(result);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка обновления статуса' });
+  }
+};
