@@ -1,5 +1,35 @@
 import { getLLMResponse } from '../../services/llmService.js';
 import pool from '../../db/database.js';
+import { saveAiMovieRecommendationsService } from '../movies/movies.service.js';
+
+const parseAiMoviePayload = (responseText) => {
+  if (!responseText || typeof responseText !== 'string') {
+    return { answer: '', movies: [] };
+  }
+
+  const cleanedResponse = responseText.trim();
+
+  if (!cleanedResponse) {
+    return { answer: '', movies: [] };
+  }
+
+  const rawJson = cleanedResponse.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1] || cleanedResponse;
+
+  try {
+    const parsed = JSON.parse(rawJson);
+
+    if (parsed && typeof parsed === 'object') {
+      return {
+        answer: typeof parsed.answer === 'string' ? parsed.answer : cleanedResponse,
+        movies: Array.isArray(parsed.movies) ? parsed.movies : [],
+      };
+    }
+  } catch {
+    // noop: fallback to plain text response if LLM did not return strict JSON
+  }
+
+  return { answer: cleanedResponse, movies: [] };
+};
 
 export const createChatSessionService = async ({ userId, title }) => {
   const sql = `
@@ -48,11 +78,27 @@ export const processChatRequest = async ({ message, history = [], userName, res 
     throw error;
   }
 
-  const systemPrompt = `Ты — дружелюбный робот-ассистент в кино-терминале. 
+  const systemPrompt = `Ты — дружелюбный робот-ассистент в кино-терминале.
     Ты помогаешь пользователю управлять его библиотекой фильмов.
     Сейчас ты общаешься с пользователем по имени: ${userName}.
     Отвечай кратко (до 2-4 предложений), по делу, но с лёгким юмором.
     Если пользователь спрашивает о фильмах — советуй шедевры, но основывайся на реальных данных в интернете, не ври.
+    Если пользователь просит подобрать или найти фильм, всегда отвечай ТОЛЬКО валидным JSON без лишнего текста.
+    Структура JSON:
+    {
+      "answer": "короткий текст ответа пользователю",
+      "movies": [
+        {
+          "title": "название фильма",
+          "year": 2021,
+          "genres": ["жанр 1", "жанр 2"],
+          "link": "https://...",
+          "poster": "https://...",
+          "comment": "краткое пояснение, почему этот фильм подходит"
+        }
+      ]
+    }
+    Если фильм не найден или рекомендация не является фильмом — возвращай только answer без movies.
     Если спрашивает о себе — будь вежливым, добрым и помни его имя.`;
 
   const messages = [
@@ -70,6 +116,14 @@ export const processChatRequest = async ({ message, history = [], userName, res 
     res.write(`data: ${JSON.stringify({ type: 'thinking', chunk: reasoningChunk })}\n\n`);
   });
 
-  res.write(`data: ${JSON.stringify({ type: 'content', fullText: result.content, user: userName })}\n\n`);
+  const aiPayload = parseAiMoviePayload(result.content);
+  const savedMovies = aiPayload.movies.length > 0 ? await saveAiMovieRecommendationsService(aiPayload.movies) : { added: [], skipped: [] };
+
+  res.write(`data: ${JSON.stringify({
+    type: 'content',
+    fullText: aiPayload.answer || result.content,
+    savedMovies: savedMovies.added,
+    user: userName,
+  })}\n\n`);
   res.end();
 };
