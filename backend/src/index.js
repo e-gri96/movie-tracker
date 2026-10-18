@@ -2,12 +2,11 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import pool, { waitForTunnel } from './db/database.js';
-import { authenticate } from './middleware/auth.js';
-import { getLogin, saveLogin, resetPassword, getSecretQuestion } from './controllers/authorization.js';
-import { getAllMovies, getMovies, addMovies, addRatings, updateStatus } from './controllers/movies.js';
-import { chatWithLLM } from './controllers/chatController.js';
-import { getGenres } from './controllers/genres.js';
-import { createChatSession, saveChatMessage, getChatHistory } from './controllers/chatHistory.js'
+import authRoutes from './routes/auth.routes.js';
+import chatRoutes from './routes/chat.routes.js';
+import moviesRoutes from './routes/movies.routes.js';
+import genresRoutes from './routes/genres.routes.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 dotenv.config();
 
@@ -24,24 +23,13 @@ app.get('/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-app.post('/api/auth/login', getLogin);
-app.post('/api/auth/register', saveLogin);
-app.post('/api/auth/reset-password', resetPassword);
-app.post('/api/auth/get-secret-question', getSecretQuestion);
+app.use('/api/auth', authRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/movies', moviesRoutes);
+app.use('/api', genresRoutes);
 
-app.get('/api/movies/all', authenticate, getAllMovies);
-app.get('/api/movies', authenticate, getMovies);
-app.post('/api/movies', authenticate, addMovies);
-
-app.post('/api/ratings', authenticate, addRatings);
-app.put('/api/watch-history', authenticate, updateStatus);
-app.post('/api/chat', authenticate, chatWithLLM);
-
-app.get('/api/genres', authenticate, getGenres)
-
-app.post('/api/chat/sessions', authenticate, createChatSession);
-app.post('/api/chat/messages', authenticate, saveChatMessage);
-app.get('/api/chat/sessions/:sessionId/messages', authenticate, getChatHistory);
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 // =============================================
 // ЗАПУСК СЕРВЕРА ПОСЛЕ ГОТОВНОСТИ ТУННЕЛЯ

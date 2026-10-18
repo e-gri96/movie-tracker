@@ -1,0 +1,34 @@
+import { api, streamRequest } from './client';
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  created_at?: string;
+}
+
+export interface DbChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  metaGenres?: Array<number | string> | null;
+}
+
+export const chatApi = {
+  sendMessage: (payload: { message: string; history: ChatMessage[] }) =>
+    api.post<{ content: string }>('/chat', payload),
+  streamMessage: (payload: { message: string; history: ChatMessage[] }) =>
+    streamRequest('/chat', 'POST', payload),
+  createSession: (payload: { userId: number; title: string }) =>
+    api.post<ChatSession>('/chat/sessions', payload),
+  saveMessage: (payload: {
+    sessionId: string | number;
+    role: 'user' | 'assistant';
+    content: string;
+    genreIds?: Array<number | string>;
+  }) => api.post('/chat/messages', payload),
+  getHistory: (sessionId: string | number) => api.get<DbChatMessage[]>(`/chat/sessions/${sessionId}/messages`),
+};

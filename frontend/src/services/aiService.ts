@@ -1,4 +1,5 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+import { chatApi } from '@/api/chatApi';
+import { genresApi } from '@/api/genresApi';
 
 // Описываем структуру сообщения, которую понимает бэкенд и LLM
 export interface ChatMessage {
@@ -34,19 +35,8 @@ export const sendChatMessage = async (
         history: history
     };
 
-    const token = localStorage.getItem('token');
+    const response = await chatApi.streamMessage(payload);
 
-    // Переключаемся на fetch для чтения потока
-    const response = await fetch('http://localhost:5000/api/chat', { 
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(payload)
-    });
-
-    if (!response.ok) throw new Error('Сбой сети при подключении к ИИ');
     if (!response.body) throw new Error('Канал данных ИИ пуст');
 
     const reader = response.body.getReader();
@@ -86,43 +76,20 @@ export const sendChatMessage = async (
 };
 
 export const fetchGenresList = async (): Promise<Array<{ id: number | string; name: string }>> => {
-    const token = localStorage.getItem('token');
-    
-    const response = await fetch('http://localhost:5000/api/genres', {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}` // Передаем токен для app.get('/api/genres')
-        }
-    });
-
-    if (!response.ok) {
-        if (response.status === 401) {
+    try {
+        return await genresApi.getAll();
+    } catch (error: any) {
+        if (error?.status === 401) {
             throw new Error('Сессия устарела. Пожалуйста, авторизуйтесь снова.');
         }
         throw new Error('Не удалось загрузить список жанров с сервера');
     }
-    
-    return await response.json();
 };
 
 
 export const createChatSession = async (userId: number, title: string): Promise<ChatSession> => {
-    const token = localStorage.getItem('token');
-
     try {
-        const response = await fetch('/api/sessions', {
-            method: 'POST',
-            headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-            body: JSON.stringify({ userId, title })
-        });
-        
-        if (!response.ok) throw new Error('Сбой сети');
-        
-        const data = await response.json();
+        const data = await chatApi.createSession({ userId, title });
         return Array.isArray(data) ? data[0] : data;
     } catch (error) {
         console.error('Ошибка aiService при создании сессии:', error);
@@ -137,55 +104,27 @@ export const saveChatMessageToDb = async (
         content: string, 
         genreIds: Array<number | string> = []
     ): Promise<void> => {
-        const token = localStorage.getItem('token');
     try {
-        // Защита от NaN при маппинге ID
         const validGenreIds = genreIds
             .map(id => Number(id))
             .filter(id => !isNaN(id));
 
-        const response = await fetch('/api/messages', {
-            method: 'POST',
-            headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-            body: JSON.stringify({
-                sessionId,
-                role,
-                content,
-                genreIds: validGenreIds
-            })
+        await chatApi.saveMessage({
+            sessionId,
+            role,
+            content,
+            genreIds: validGenreIds,
         });
-
-        // КРИТИЧЕСКИЙ ФИКС: Если бэкенд вернул 500 или 400, выбрасываем ошибку в catch
-        if (!response.ok) {
-            const errData = await response.json().catch(() => ({}));
-            throw new Error(`Сервер вернул код ${response.status}: ${JSON.stringify(errData)}`);
-        }
     } catch (error) {
         console.error('Ошибка aiService при сохранении сообщения:', error);
-        throw error; // Пробрасываем выше, чтобы компонент знал о беде
+        throw error;
     }
 };
 
 
 export const fetchChatHistory = async (sessionId: string | number): Promise<any[]> => {
-    const token = localStorage.getItem('token');
-
     try {
-        const response = await fetch(`/api/history/${sessionId}`,{
-            method: 'GET',
-            headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        });
-        if (!response.ok) {
-            console.error(`Бэкенд ответил ошибкой при загрузке истории. Статус: ${response.status}`);
-            return [];
-        }
-        return await response.json();
+        return await chatApi.getHistory(sessionId);
     } catch (error) {
         console.error('Ошибка aiService при загрузке истории:', error);
         return [];

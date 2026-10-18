@@ -161,10 +161,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
+import { chatApi } from '@/api/chatApi';
+import { api } from '@/api/client';
 import { sendChatMessage, fetchGenresList, type ChatMessage } from '../services/aiService';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-const getToken = () => localStorage.getItem('token');
 
 
 const userMessage = ref('');
@@ -174,6 +173,54 @@ const chatHistory = ref<ChatMessage[]>([]);
 const aiThinkingText = ref('');
 
 const currentSessionId = ref<string | null>(null);
+const CHAT_SESSION_STORAGE_KEY = 'movie-tracker-chat-session-id';
+
+const getStoredSessionId = () => localStorage.getItem(CHAT_SESSION_STORAGE_KEY);
+const setStoredSessionId = (sessionId: string | number | null) => {
+    if (!sessionId) {
+        localStorage.removeItem(CHAT_SESSION_STORAGE_KEY);
+        return;
+    }
+
+    localStorage.setItem(CHAT_SESSION_STORAGE_KEY, String(sessionId));
+};
+
+const hydrateChatHistory = async (sessionId: string | number | null) => {
+    if (!sessionId) return;
+
+    const savedMessages: DbChatMessage[] = await fetchChatHistory(sessionId);
+
+    if (!savedMessages || savedMessages.length === 0) {
+        return;
+    }
+
+    const restoredMessages: ChatMessage[] = [];
+
+    savedMessages.forEach((msg) => {
+        const role: 'user' | 'assistant' = msg.role === 'user' ? 'user' : 'assistant';
+        const normalizedMessage = { role, content: msg.content };
+        restoredMessages.push(normalizedMessage);
+        chatHistory.value.push(normalizedMessage);
+
+        const index = activeNodes.value.length;
+        const coords = generateNodeCoordinates(role, index);
+
+        activeNodes.value.push({
+            role,
+            content: msg.content,
+            x: coords.x,
+            y: coords.y,
+            z: coords.z,
+            scale: coords.scale,
+            opacity: coords.opacity,
+        });
+    });
+
+    if (restoredMessages.length > 0) {
+        await nextTick();
+        setTimeout(() => updateNodesPositions(), 100);
+    }
+};
 
 // Состояние для перетаскивания
 const draggedNodeIndex = ref<number | null>(null);
@@ -233,7 +280,7 @@ interface GenreNode {
 interface DbChatMessage {
     role: 'user' | 'assistant';
     content: string;
-    metaGenres: Array<number | string> | null;
+    metaGenres?: Array<number | string> | null;
 }
 
 const draggedGenreIndex = ref<number | null>(null);
@@ -271,40 +318,13 @@ const triggerSonarWave = () => {
 // ============================================================
 
 const createChatSession = async (userId: number, title: string) => {
-    const response = await fetch(`${API_URL}/chat/sessions`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`
-        },
-        body: JSON.stringify({ 
-            userId,       // ✅ так
-            title 
-        })
-    });
-
-    if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Ошибка создания сессии');
-    }
-
-    return await response.json(); // вернёт { id, userId, title, createdAt }
+    return await chatApi.createSession({ userId, title });
 };
 
 const fetchChatHistory = async (sessionId: string | number | null): Promise<DbChatMessage[]> => {
     if (!sessionId) throw new Error('sessionId не задан');
 
-    const response = await fetch(`${API_URL}/chat/sessions/${sessionId}/messages`, {
-        method: 'GET',
-        headers: { 'Authorization': `Bearer ${getToken()}` }
-    });
-
-    if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Ошибка загрузки истории');
-    }
-
-    return await response.json();
+    return await chatApi.getHistory(sessionId);
 };
 
 const saveChatMessageToDb = async (
@@ -315,58 +335,29 @@ const saveChatMessageToDb = async (
 ) => {
     if (!sessionId) throw new Error('sessionId не задан');
 
-    const response = await fetch(`${API_URL}/chat/messages`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`
-        },
-        body: JSON.stringify({
-            sessionId,      // ✅ так (не chat_sessions_id)
-            role,
-            content,
-            genreIds        // ✅ так (не meta_genres)
-        })
+    return await chatApi.saveMessage({
+        sessionId,
+        role,
+        content,
+        genreIds,
     });
-
-    if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Ошибка сохранения сообщения');
-    }
-
-    return await response.json();
 };
 
 // ИСТОРИЯ: Функция инициализации сессии и загрузки логов сообщений
 const initChatSession = async () => {
     try {
-        const sessionData = await createChatSession(1, 'Сессия ИИ ' + new Date().toLocaleDateString());
-        currentSessionId.value = sessionData.id;
+        const storedSessionId = getStoredSessionId();
 
-        const savedMessages: DbChatMessage[] = await fetchChatHistory(sessionData.id);
-
-        if (savedMessages && savedMessages.length > 0) {
-            savedMessages.forEach((msg) => {
-                const role: 'user' | 'assistant' = msg.role === 'user' ? 'user' : 'assistant';
-                chatHistory.value.push({ role, content: msg.content });
-
-                const index = activeNodes.value.length;
-                const coords = generateNodeCoordinates(role, index);
-                
-                activeNodes.value.push({
-                    role,
-                    content: msg.content,
-                    x: coords.x,
-                    y: coords.y,
-                    z: coords.z,
-                    scale: coords.scale,
-                    opacity: coords.opacity
-                });
-            });
-
-            await nextTick();
-            setTimeout(() => updateNodesPositions(), 100);
+        if (storedSessionId) {
+            currentSessionId.value = storedSessionId;
+            await hydrateChatHistory(storedSessionId);
+            return;
         }
+
+        const sessionData = await createChatSession(1, 'Сессия ИИ ' + new Date().toLocaleDateString());
+        currentSessionId.value = String(sessionData.id);
+        setStoredSessionId(currentSessionId.value);
+        await hydrateChatHistory(currentSessionId.value);
     } catch (err) {
         console.error('Ошибка при инициализации истории чата:', err);
         aiError.value = 'Не удалось синхронизировать облако истории';

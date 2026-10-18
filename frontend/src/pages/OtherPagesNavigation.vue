@@ -53,8 +53,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
+import { useAuth } from '@/composables/useAuth';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const { login, logout, isAuthenticated: isAuthEnabled } = useAuth();
 
 const router = useRouter();
 const route = useRoute();
@@ -67,7 +68,7 @@ const showMenu = ref(false);
 const loading = ref(false);
 const error = ref('');
 const isLoginMode = ref(true);
-const isAuthenticated = ref(!!localStorage.getItem('token'));
+const isAuthenticated = ref(isAuthEnabled.value);
 
 const form = ref({ login: '', password: '' });
 
@@ -78,7 +79,7 @@ const menuItems = [
 ];
 
 const handlePowerClick = () => {
-    isAuthenticated.value = !!localStorage.getItem('token');
+    isAuthenticated.value = isAuthEnabled.value;
     if (isAuthenticated.value) {
         showMenu.value = !showMenu.value;
     } else {
@@ -89,7 +90,8 @@ const handlePowerClick = () => {
 const handleMenuClick = (path: string) => {
     showMenu.value = false;
     if (path === 'logout') {
-        localStorage.removeItem('token');
+        logout();
+        isAuthenticated.value = false;
         window.location.reload();
         return;
     }
@@ -107,15 +109,8 @@ const handleSubmit = async () => {
     loading.value = true;
     error.value = '';
     try {
-        const response = await fetch(`${API_URL}/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(form.value),
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Ошибка');
+        await login(form.value);
 
-        localStorage.setItem('token', data.token);
         isAuthenticated.value = true;
         closeModal();
     } catch (err: any) {
