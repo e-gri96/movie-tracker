@@ -21,6 +21,12 @@ const normalizeGenreList = (rawValue) => {
   return [];
 };
 
+const normalizeGenreKey = (value) => String(value || '')
+  .trim()
+  .toLowerCase()
+  .replace(/\s+/g, '')
+  .replace(/[_-]+/g, '');
+
 const normalizeMoviePayload = (movie = {}) => {
   const title = String(
     movie.title_ru
@@ -137,14 +143,27 @@ export const addMoviesService = async ({ users_id, title, year, link, comment, p
   const moviesId = movieRows[0].movies_id;
 
   for (const genre of rawGenres) {
-    const genreListSql = `SELECT genres_id, name FROM public.genres WHERE LOWER(name) = LOWER($1) LIMIT 1`;
+    const normalizedGenreName = normalizeGenreKey(genre);
+
+    const genreListSql = `
+      SELECT genres_id, name
+      FROM public.genres
+      WHERE LOWER(TRIM(name)) = LOWER(TRIM($1))
+         OR LOWER(REPLACE(TRIM(name), ' ', '')) = LOWER(REPLACE(TRIM($1), ' ', ''))
+      LIMIT 1
+    `;
     const genreResult = await pool.query(genreListSql, [genre]);
 
-    if (genreResult.rows.length === 0) {
+    const matchedGenre = genreResult.rows.find((row) => {
+      const dbGenreKey = normalizeGenreKey(row.name);
+      return dbGenreKey === normalizedGenreName;
+    }) || genreResult.rows[0];
+
+    if (!matchedGenre) {
       continue;
     }
 
-    const genresId = genreResult.rows[0].genres_id;
+    const genresId = matchedGenre.genres_id;
     const existingRelation = await pool.query(
       `SELECT 1 FROM public.movie_genres WHERE movies_id = $1 AND genres_id = $2 LIMIT 1`,
       [moviesId, genresId],
