@@ -61,8 +61,23 @@ const resolveGenreMatch = (rawGenre, genreRows = []) => {
   }) || null;
 };
 
+const sanitizeMovieTitle = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+
+  const cleaned = raw
+    .replace(/^(?:фильм|рекомендую|советую|посмотри|посмотрите|подборка)\s*[:\-]?\s*/i, '')
+    .replace(/\s*[-–—:]\s*(?:это|подходит|для|если|когда|чтобы|лучше|советую|рекомендую|мне понравится|очень).*$/i, '')
+    .replace(/\s*\|\s*.*$/, '')
+    .replace(/\s+\((?:год|мелодрама|драма|комедия|триллер|ужасы|приключения|фантастика|криминал)\)$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return cleaned || raw;
+};
+
 const normalizeMoviePayload = (movie = {}) => {
-  const title = String(
+  const title = sanitizeMovieTitle(
     movie.title_ru
     || movie.ru_title
     || movie.russian_title
@@ -71,7 +86,7 @@ const normalizeMoviePayload = (movie = {}) => {
     || movie.name
     || movie.original_title
     || ''
-  ).trim();
+  );
 
   return {
     title,

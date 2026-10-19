@@ -109,7 +109,7 @@
                         @dragend="onMovieDragEnd"
                         @click="handleRecommendationClick(movie)"
                     >
-                        <span class="movie-recommendation__title">{{ movie.title || movie.title_ru || 'Фильм' }}</span>
+                        <span class="movie-recommendation__title">{{ normalizeRecommendationTitle(movie) || movie.title || movie.title_ru || 'Фильм' }}</span>
                         <span v-if="movie.year" class="movie-recommendation__year">{{ movie.year }}</span>
                     </button>
                 </div>
@@ -195,6 +195,28 @@ const aiError = ref('');
 const chatHistory = ref<ChatMessage[]>([]);
 const aiThinkingText = ref('');
 const savedRecommendationKeys = ref<string[]>([]);
+
+const normalizeRecommendationTitle = (movie: Partial<RecommendedMovie>) => {
+    const raw = String(movie.title_ru || movie.title || '').trim();
+    if (!raw) return '';
+
+    const cleaned = raw
+        .replace(/^(?:фильм|рекомендую|советую|посмотри|посмотрите|подборка)\s*[:\-]?\s*/i, '')
+        .replace(/\s*[-–—:]\s*(?:это|подходит|для|если|когда|чтобы|лучше|советую|рекомендую|мне понравится|очень).*$/i, '')
+        .replace(/\s*\|\s*.*$/, '')
+        .replace(/\s+\((?:год|мелодрама|драма|комедия|триллер|ужасы|приключения|фантастика|криминал)\)$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    return cleaned || raw;
+};
+
+const normalizeRecommendationMovie = (movie: Partial<RecommendedMovie>) => ({
+    ...movie,
+    title_ru: normalizeRecommendationTitle(movie),
+    title: normalizeRecommendationTitle(movie),
+    comment: movie.comment || 'Рекомендация добавлена автоматически из ответа ИИ.',
+});
 
 const currentSessionId = ref<string | null>(null);
 const CHAT_SESSION_STORAGE_KEY = 'movie-tracker-chat-session-id';
@@ -342,7 +364,9 @@ const triggerSonarWave = () => {
 
 const onMovieDragStart = (event: DragEvent, movie: RecommendedMovie) => {
     if (!event.dataTransfer) return;
-    event.dataTransfer.setData('application/json', JSON.stringify(movie));
+
+    const normalizedMovie = normalizeRecommendationMovie(movie);
+    event.dataTransfer.setData('application/json', JSON.stringify(normalizedMovie));
     event.dataTransfer.effectAllowed = 'copy';
 };
 
@@ -352,16 +376,17 @@ const onMovieDragEnd = (event: DragEvent) => {
     }
 };
 
-const getRecommendationKey = (movie: RecommendedMovie) => `${movie.title || movie.title_ru || 'Фильм'}-${movie.year ?? 'unknown'}`;
+const getRecommendationKey = (movie: RecommendedMovie) => `${normalizeRecommendationTitle(movie) || movie.title || movie.title_ru || 'Фильм'}-${movie.year ?? 'unknown'}`;
 
 const isMovieSaved = (movie: RecommendedMovie) => savedRecommendationKeys.value.includes(getRecommendationKey(movie));
 
 const handleRecommendationClick = async (movie: RecommendedMovie) => {
     if (!movieLibraryButtonRef.value) return;
 
-    await movieLibraryButtonRef.value.addMovie(movie);
+    const normalizedMovie = normalizeRecommendationMovie(movie);
+    await movieLibraryButtonRef.value.addMovie(normalizedMovie);
 
-    const key = getRecommendationKey(movie);
+    const key = getRecommendationKey(normalizedMovie);
     if (!savedRecommendationKeys.value.includes(key)) {
         savedRecommendationKeys.value = [...savedRecommendationKeys.value, key];
         setTimeout(() => {
@@ -378,7 +403,7 @@ const addMovieToLibrary = async (movie: RecommendedMovie) => {
 
     const normalizedMovie = {
         users_id: user.value.users_id,
-        title: movie.title || movie.title_ru || '',
+        title: normalizeRecommendationTitle(movie) || movie.title || movie.title_ru || '',
         year: Number(movie.year ?? 0) || undefined,
         link: movie.link || '',
         poster: movie.poster || '',
