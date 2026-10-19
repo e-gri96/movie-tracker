@@ -140,16 +140,15 @@ watch(
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  border: 1.5px solid rgba(0, 242, 254, 0.2);
   background: rgba(6, 9, 10, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 0 20px rgba(0, 242, 254, 0.03), 0 0 40px rgba(0, 242, 254, 0.01);
-  color: rgba(240, 252, 253, 0.85);
+  border: 1.5px solid rgba(0, 242, 254, 0.2);
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  color: rgba(240, 252, 253, 0.85);
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
   animation: movieListSoftBreath 8s cubic-bezier(0.25, 1, 0.5, 1) infinite alternate;
 }
@@ -157,8 +156,8 @@ watch(
 .movie-list-trigger:hover {
   transform: translateY(-2px) scale(1.04);
   border-color: rgba(240, 252, 253, 0.6);
-  background: rgba(6, 9, 10, 0.9);
   box-shadow: 0 0 35px rgba(0, 242, 254, 0.3), inset 0 0 15px rgba(255, 255, 255, 0.08);
+  background: rgba(6, 9, 10, 0.9);
 }
 
 .movie-list-trigger:active {
@@ -194,7 +193,7 @@ watch(
   bottom: 82px;
   width: min(360px, calc(100vw - 32px));
   max-height: min(460px, 68vh);
-  background: linear-gradient(145deg, rgba(13, 18, 21, 0.8), rgba(6, 9, 10, 0.82));
+  background: linear-gradient(145deg, #0d1215, #060809);
   border: 1px solid rgba(0, 242, 254, 0.15);
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 0 15px rgba(0, 242, 254, 0.02), 0 0 30px rgba(0, 242, 254, 0.05);
