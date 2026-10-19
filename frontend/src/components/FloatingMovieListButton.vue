@@ -197,12 +197,12 @@ watch(
   bottom: 82px;
   width: min(360px, calc(100vw - 32px));
   max-height: min(460px, 68vh);
-  background: rgba(7, 11, 16, 0.72);
-  border: 1px solid rgba(148, 237, 255, 0.12);
+  background: rgba(9, 15, 20, 0.28);
+  border: none;
   border-radius: 18px;
-  box-shadow: 0 20px 38px rgba(0, 0, 0, 0.28), 0 0 22px rgba(0, 242, 254, 0.08);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  box-shadow: none;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   color: #edf9ff;
   overflow: hidden;
 }
@@ -213,8 +213,8 @@ watch(
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(9, 17, 24, 0.8);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  background: rgba(9, 17, 24, 0.18);
 }
 
 .movie-list-panel__eyebrow {
@@ -233,18 +233,18 @@ watch(
 
 .movie-list-panel__close {
   border: none;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.04);
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  color: #fff;
+  color: rgba(255, 255, 255, 0.8);
   font-size: 1.5rem;
   cursor: pointer;
 }
 
 .movie-list-panel__state {
   padding: 24px 18px;
-  color: rgba(220, 238, 255, 0.8);
+  color: rgba(220, 238, 255, 0.72);
   font-size: 0.92rem;
 }
 
@@ -265,7 +265,7 @@ watch(
   gap: 12px;
   align-items: flex-start;
   padding: 12px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
 }
 
 .movie-list-panel__poster {
@@ -273,7 +273,7 @@ watch(
   height: 78px;
   object-fit: cover;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.03);
   flex-shrink: 0;
 }
 
