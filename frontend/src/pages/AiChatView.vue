@@ -88,9 +88,8 @@
             :style="{ 
                 transform: `translate3d(calc(-50% + ${node.x}px), calc(-50% + ${node.y}px), ${node.z}px) scale(${node.scale})`,
                 opacity: node.opacity,
-                cursor: isDragging ? 'grabbing' : 'grab'
+                cursor: 'default'
             }"
-            @mousedown="startDrag($event, index)"
         >
             <div class="node-glass">
                 <span class="node-tag">{{ node.role === 'user' ? 'YOU' : 'AI_ASSISTANT' }}</span>
@@ -367,6 +366,7 @@ const onMovieDragStart = (event: DragEvent, movie: RecommendedMovie) => {
 
     const normalizedMovie = normalizeRecommendationMovie(movie);
     event.dataTransfer.setData('application/json', JSON.stringify(normalizedMovie));
+    event.dataTransfer.setData('text/plain', normalizedMovie.title || normalizedMovie.title_ru || '');
     event.dataTransfer.effectAllowed = 'copy';
 };
 
@@ -1346,7 +1346,7 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     color: #e2eaf0;
     font-size: 13.5px;
     line-height: 1.5;
-    margin: 0;
+    margin: 0 0 12px;
     word-break: break-word;
 }
 
@@ -1354,13 +1354,16 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    display: flex;
    flex-wrap: wrap;
    gap: 8px;
-   margin-top: 12px;
+   margin-top: 10px;
+   padding-top: 6px;
+   border-top: 1px solid rgba(0, 242, 254, 0.08);
 }
 
 .movie-recommendation {
    position: relative;
    display: inline-flex;
    align-items: center;
+   justify-content: center;
    gap: 8px;
    padding: 8px 12px;
    border: 1px solid rgba(0, 242, 254, 0.2);
@@ -1375,6 +1378,7 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    transform: translateY(8px) scale(0.96);
    animation: recommendationReveal 0.55s ease forwards;
    animation-delay: var(--recommendation-delay, 0ms);
+   max-width: 100%;
 }
 
 .movie-recommendation::before {
@@ -1406,6 +1410,9 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    letter-spacing: 0.04em;
    text-transform: uppercase;
    white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   max-width: 100%;
 }
 
 .movie-recommendation__year {
@@ -1413,6 +1420,7 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    color: rgba(0, 242, 254, 0.85);
    font-weight: 700;
    letter-spacing: 0.08em;
+   flex-shrink: 0;
 }
 
 .movie-recommendation--saved {

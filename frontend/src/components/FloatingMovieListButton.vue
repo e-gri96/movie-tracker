@@ -146,11 +146,20 @@ const addMovie = async (movie: Partial<UserMovie> & { title?: string; title_ru?:
 
 const handleDrop = async (event: DragEvent) => {
   const rawMovie = event.dataTransfer?.getData('application/json');
-  if (!rawMovie) return;
+  const rawTitle = event.dataTransfer?.getData('text/plain');
+
+  if (!rawMovie && !rawTitle) return;
 
   try {
-    const movie = JSON.parse(rawMovie);
-    await addMovie(movie);
+    if (rawMovie) {
+      const movie = JSON.parse(rawMovie);
+      await addMovie(movie);
+      return;
+    }
+
+    if (rawTitle) {
+      await addMovie({ title: rawTitle.trim() });
+    }
   } catch {
     // noop
   }
@@ -278,12 +287,12 @@ defineExpose({
   bottom: 82px;
   width: min(360px, calc(100vw - 32px));
   max-height: min(460px, 68vh);
-  background: linear-gradient(145deg, #0d1215, #060809);
-  border: 1px solid rgba(0, 242, 254, 0.15);
-  border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 0 15px rgba(0, 242, 254, 0.02), 0 0 30px rgba(0, 242, 254, 0.05);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(12, 16, 20, 0.46);
+  border: 1px solid rgba(0, 242, 254, 0.08);
+  border-radius: 16px;
+  box-shadow: none;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: #edf9ff;
   overflow: hidden;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -294,46 +303,46 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(9, 17, 24, 0.18);
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  background: transparent;
 }
 
 .movie-list-panel__eyebrow {
   margin: 0 0 4px;
-  font-size: 10px;
+  font-size: 9px;
   letter-spacing: 0.14em;
-  color: rgba(0, 242, 254, 0.7);
+  color: rgba(0, 242, 254, 0.68);
   text-transform: uppercase;
 }
 
 .movie-list-panel__header h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.96rem;
   font-weight: 600;
   letter-spacing: 0.03em;
-  color: #eaf7ff;
+  color: rgba(237, 248, 255, 0.9);
 }
 
 .movie-list-panel__close {
   border: none;
-  background: none;
-  width: 30px;
-  height: 30px;
+  background: transparent;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.3);
-  font-size: 1.5rem;
+  color: rgba(255, 255, 255, 0.32);
+  font-size: 1.4rem;
   cursor: pointer;
 }
 
 .movie-list-panel__close:hover {
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .movie-list-panel__state {
-  padding: 24px 18px;
+  padding: 18px 16px;
   color: rgba(224, 232, 240, 0.72);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   letter-spacing: 0.01em;
 }
 
@@ -352,18 +361,20 @@ defineExpose({
 .movie-list-panel__item {
   display: flex;
   gap: 12px;
-  align-items: flex-start;
-  padding: 12px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  background: transparent;
 }
 
 .movie-list-panel__poster {
-  width: 54px;
-  height: 78px;
+  width: 52px;
+  height: 72px;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   flex-shrink: 0;
+  box-shadow: none;
 }
 
 .movie-list-panel__details {
@@ -380,23 +391,23 @@ defineExpose({
 
 .movie-list-panel__title {
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.3;
   overflow-wrap: anywhere;
-  color: #edf8ff;
+  color: rgba(237, 248, 255, 0.96);
 }
 
 .movie-list-panel__year {
-  color: rgba(0, 242, 254, 0.72);
-  font-size: 0.76rem;
+  color: rgba(0, 242, 254, 0.7);
+  font-size: 0.74rem;
   white-space: nowrap;
 }
 
 .movie-list-panel__genres,
 .movie-list-panel__status {
-  margin: 6px 0 0;
-  font-size: 0.74rem;
-  line-height: 1.45;
-  color: rgba(224, 232, 240, 0.62);
+  margin: 5px 0 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: rgba(224, 232, 240, 0.58);
 }
 
 @keyframes movieListSoftBreath {
