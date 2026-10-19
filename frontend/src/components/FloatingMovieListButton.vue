@@ -139,29 +139,29 @@ watch(
 .movie-list-trigger {
   width: 64px;
   height: 64px;
-  border: 1.5px solid rgba(0, 242, 254, 0.3);
+  border: 1px solid rgba(148, 237, 255, 0.18);
   border-radius: 50%;
-  background: rgba(6, 9, 10, 0.88);
+  background: rgba(8, 14, 19, 0.34);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   box-shadow:
-    0 0 20px rgba(0, 242, 254, 0.1),
-    0 0 40px rgba(0, 242, 254, 0.06),
-    inset 0 0 14px rgba(255, 255, 255, 0.04);
+    0 0 0 1px rgba(148, 237, 255, 0.05),
+    0 0 18px rgba(0, 242, 254, 0.06);
   color: rgba(240, 252, 253, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-  animation: movieListNeonBreath 7s ease-in-out infinite alternate;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
 .movie-list-trigger:hover {
-  transform: translateY(-2px) scale(1.04);
-  border-color: rgba(0, 242, 254, 0.75);
+  transform: translateY(-2px) scale(1.03);
+  border-color: rgba(0, 242, 254, 0.28);
+  background: rgba(10, 18, 22, 0.46);
   box-shadow:
-    0 0 35px rgba(0, 242, 254, 0.3),
-    0 0 65px rgba(0, 242, 254, 0.2),
-    inset 0 0 18px rgba(255, 255, 255, 0.08);
+    0 0 0 1px rgba(148, 237, 255, 0.08),
+    0 0 22px rgba(0, 242, 254, 0.12);
 }
 
 .movie-list-trigger:active {
@@ -181,13 +181,14 @@ watch(
   height: 24px;
   object-fit: contain;
   display: block;
-  filter: drop-shadow(0 0 6px rgba(0, 242, 254, 0.9))
-          drop-shadow(0 0 12px rgba(0, 242, 254, 0.35));
+  opacity: 0.94;
+  filter: drop-shadow(0 0 5px rgba(0, 242, 254, 0.4));
 }
 
 .movie-list-trigger__icon svg {
   width: 26px;
   height: 26px;
+  opacity: 0.9;
 }
 
 .movie-list-panel {
@@ -196,10 +197,12 @@ watch(
   bottom: 82px;
   width: min(360px, calc(100vw - 32px));
   max-height: min(460px, 68vh);
-  background: rgba(5, 11, 16, 0.94);
-  border: 1px solid rgba(0, 242, 254, 0.2);
+  background: rgba(7, 11, 16, 0.72);
+  border: 1px solid rgba(148, 237, 255, 0.12);
   border-radius: 18px;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.42), 0 0 30px rgba(0, 242, 254, 0.18);
+  box-shadow: 0 20px 38px rgba(0, 0, 0, 0.28), 0 0 22px rgba(0, 242, 254, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #edf9ff;
   overflow: hidden;
 }
@@ -304,23 +307,6 @@ watch(
   font-size: 0.74rem;
   line-height: 1.45;
   color: rgba(213, 225, 247, 0.78);
-}
-
-@keyframes movieListNeonBreath {
-  0% {
-    box-shadow:
-      0 0 18px rgba(0, 242, 254, 0.12),
-      0 0 36px rgba(0, 242, 254, 0.08),
-      inset 0 0 12px rgba(255, 255, 255, 0.04);
-    border-color: rgba(0, 242, 254, 0.25);
-  }
-  100% {
-    box-shadow:
-      0 0 26px rgba(0, 242, 254, 0.2),
-      0 0 52px rgba(0, 242, 254, 0.12),
-      inset 0 0 18px rgba(255, 255, 255, 0.08);
-    border-color: rgba(0, 242, 254, 0.55);
-  }
 }
 
 .movie-list-panel-enter-active,
