@@ -139,29 +139,26 @@ watch(
 .movie-list-trigger {
   width: 64px;
   height: 64px;
-  border: 1px solid rgba(148, 237, 255, 0.18);
   border-radius: 50%;
-  background: rgba(8, 14, 19, 0.34);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow:
-    0 0 0 1px rgba(148, 237, 255, 0.05),
-    0 0 18px rgba(0, 242, 254, 0.06);
-  color: rgba(240, 252, 253, 0.92);
+  border: 1.5px solid rgba(0, 242, 254, 0.2);
+  background: rgba(6, 9, 10, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 20px rgba(0, 242, 254, 0.03), 0 0 40px rgba(0, 242, 254, 0.01);
+  color: rgba(240, 252, 253, 0.85);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  animation: movieListSoftBreath 8s cubic-bezier(0.25, 1, 0.5, 1) infinite alternate;
 }
 
 .movie-list-trigger:hover {
-  transform: translateY(-2px) scale(1.03);
-  border-color: rgba(0, 242, 254, 0.28);
-  background: rgba(10, 18, 22, 0.46);
-  box-shadow:
-    0 0 0 1px rgba(148, 237, 255, 0.08),
-    0 0 22px rgba(0, 242, 254, 0.12);
+  transform: translateY(-2px) scale(1.04);
+  border-color: rgba(240, 252, 253, 0.6);
+  background: rgba(6, 9, 10, 0.9);
+  box-shadow: 0 0 35px rgba(0, 242, 254, 0.3), inset 0 0 15px rgba(255, 255, 255, 0.08);
 }
 
 .movie-list-trigger:active {
@@ -182,7 +179,7 @@ watch(
   object-fit: contain;
   display: block;
   opacity: 0.94;
-  filter: drop-shadow(0 0 5px rgba(0, 242, 254, 0.4));
+  filter: drop-shadow(0 0 4px rgba(0, 242, 254, 0.5)) drop-shadow(0 0 10px rgba(0, 242, 254, 0.2));
 }
 
 .movie-list-trigger__icon svg {
@@ -197,14 +194,15 @@ watch(
   bottom: 82px;
   width: min(360px, calc(100vw - 32px));
   max-height: min(460px, 68vh);
-  background: rgba(9, 15, 20, 0.28);
-  border: none;
-  border-radius: 18px;
-  box-shadow: none;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: linear-gradient(145deg, rgba(13, 18, 21, 0.8), rgba(6, 9, 10, 0.82));
+  border: 1px solid rgba(0, 242, 254, 0.15);
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 0 15px rgba(0, 242, 254, 0.02), 0 0 30px rgba(0, 242, 254, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: #edf9ff;
   overflow: hidden;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .movie-list-panel__header {
@@ -213,7 +211,7 @@ watch(
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   background: rgba(9, 17, 24, 0.18);
 }
 
@@ -221,31 +219,38 @@ watch(
   margin: 0 0 4px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: rgba(156, 210, 224, 0.8);
+  color: rgba(0, 242, 254, 0.7);
   text-transform: uppercase;
 }
 
 .movie-list-panel__header h3 {
   margin: 0;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #eaf7ff;
 }
 
 .movie-list-panel__close {
   border: none;
-  background: rgba(255, 255, 255, 0.04);
+  background: none;
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.3);
   font-size: 1.5rem;
   cursor: pointer;
 }
 
+.movie-list-panel__close:hover {
+  color: #ffffff;
+}
+
 .movie-list-panel__state {
   padding: 24px 18px;
-  color: rgba(220, 238, 255, 0.72);
+  color: rgba(224, 232, 240, 0.72);
   font-size: 0.92rem;
+  letter-spacing: 0.01em;
 }
 
 .movie-list-panel__state--error {
@@ -265,7 +270,7 @@ watch(
   gap: 12px;
   align-items: flex-start;
   padding: 12px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
 
 .movie-list-panel__poster {
@@ -293,10 +298,11 @@ watch(
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
+  color: #edf8ff;
 }
 
 .movie-list-panel__year {
-  color: rgba(130, 191, 217, 0.9);
+  color: rgba(0, 242, 254, 0.72);
   font-size: 0.76rem;
   white-space: nowrap;
 }
@@ -306,7 +312,18 @@ watch(
   margin: 6px 0 0;
   font-size: 0.74rem;
   line-height: 1.45;
-  color: rgba(213, 225, 247, 0.78);
+  color: rgba(224, 232, 240, 0.62);
+}
+
+@keyframes movieListSoftBreath {
+  0% {
+    box-shadow: 0 0 20px rgba(0, 242, 254, 0.03), 0 0 40px rgba(0, 242, 254, 0.01);
+    border-color: rgba(0, 242, 254, 0.15);
+  }
+  100% {
+    box-shadow: 0 0 35px rgba(0, 242, 254, 0.1), 0 0 70px rgba(0, 242, 254, 0.04);
+    border-color: rgba(0, 242, 254, 0.3);
+  }
 }
 
 .movie-list-panel-enter-active,
