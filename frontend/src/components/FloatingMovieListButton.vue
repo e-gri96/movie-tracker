@@ -1,5 +1,5 @@
 <template>
-  <div v-if="isVisible" class="movie-list-floating-button">
+  <div v-if="isVisible" class="movie-list-floating-button" @dragover.prevent @drop="handleDrop">
     <button
       type="button"
       class="movie-list-trigger"
@@ -64,7 +64,7 @@ const props = withDefaults(
     title: 'Мои фильмы',
     visible: true,
     showOnRoutes: () => ['/ai-chat'],
-    iconSrc: new URL('../assets/movie-list-icon.png', import.meta.url).href,
+    iconSrc: new URL('../assets/movie-list-ticket-icon.svg', import.meta.url).href,
   },
 );
 
@@ -74,6 +74,87 @@ const isOpen = ref(false);
 const loading = ref(false);
 const error = ref('');
 const movies = ref<UserMovie[]>([]);
+
+const normalizeMoviePayload = (movie: Partial<UserMovie> & {
+  title?: string;
+  title_ru?: string;
+  year?: number | string | null;
+  genres_name?: string | null;
+  genres?: string[] | string | null;
+  users_id?: number | string | null;
+  link?: string | null;
+  poster?: string | null;
+  comment?: string | null;
+}) => ({
+  users_id: user.value?.users_id,
+  title: movie.title || movie.title_ru || 'Без названия',
+  year: Number(movie.year ?? 0) || undefined,
+  link: movie.link || '',
+  poster: movie.poster || '',
+  comment: movie.comment || 'Добавлено из рекомендаций ИИ',
+  genres_name: Array.isArray(movie.genres)
+    ? movie.genres.join(', ')
+    : typeof movie.genres === 'string'
+      ? movie.genres
+      : movie.genres_name || '',
+});
+
+const loadMovies = async () => {
+  if (!user.value?.login) {
+    movies.value = [];
+    return;
+  }
+
+  loading.value = true;
+  error.value = '';
+
+  try {
+    const response = await moviesApi.getUserMovies();
+    movies.value = Array.isArray(response) ? response : [];
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Не удалось загрузить список фильмов';
+    error.value = message;
+    movies.value = [];
+  } finally {
+    loading.value = false;
+  }
+};
+
+const addMovie = async (movie: Partial<UserMovie> & { title?: string; title_ru?: string; year?: number | string | null; genres?: string[] | string | null; genres_name?: string | null; users_id?: number | string | null; }) => {
+  if (!user.value?.users_id) {
+    error.value = 'Авторизуйтесь, чтобы добавить фильм в библиотеку';
+    isOpen.value = true;
+    return;
+  }
+
+  const payload = normalizeMoviePayload(movie);
+
+  if (!payload.title || payload.title === 'Без названия') {
+    return;
+  }
+
+  try {
+    await moviesApi.addMovie(payload);
+    await loadMovies();
+    isOpen.value = true;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Не удалось добавить фильм в библиотеку';
+    error.value = message;
+    isOpen.value = true;
+  }
+};
+
+const handleDrop = async (event: DragEvent) => {
+  const rawMovie = event.dataTransfer?.getData('application/json');
+  if (!rawMovie) return;
+
+  try {
+    const movie = JSON.parse(rawMovie);
+    await addMovie(movie);
+  } catch {
+    // noop
+  }
+};
 
 const isVisible = computed(() => {
   if (!props.visible) {
@@ -104,20 +185,7 @@ const togglePanel = async () => {
     return;
   }
 
-  loading.value = true;
-  error.value = '';
-
-  try {
-    const response = await moviesApi.getUserMovies();
-    const result = Array.isArray(response) ? response : [];
-    movies.value = result;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Не удалось загрузить список фильмов';
-    error.value = message;
-    movies.value = [];
-  } finally {
-    loading.value = false;
-  }
+  await loadMovies();
 };
 
 watch(
@@ -126,6 +194,23 @@ watch(
     closePanel();
   },
 );
+
+watch(
+  () => user.value?.login,
+  async (login) => {
+    if (!login) {
+      movies.value = [];
+      return;
+    }
+
+    await loadMovies();
+  },
+  { immediate: true },
+);
+
+defineExpose({
+  addMovie,
+});
 </script>
 
 <style scoped>
@@ -177,8 +262,8 @@ watch(
   height: 24px;
   object-fit: contain;
   display: block;
-  opacity: 0.94;
-  filter: drop-shadow(0 0 4px rgba(0, 242, 254, 0.5)) drop-shadow(0 0 10px rgba(0, 242, 254, 0.2));
+  opacity: 1;
+  filter: brightness(0) invert(1) drop-shadow(0 0 4px rgba(255, 255, 255, 0.45));
 }
 
 .movie-list-trigger__icon svg {

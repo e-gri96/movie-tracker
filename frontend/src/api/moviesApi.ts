@@ -14,4 +14,14 @@ export interface UserMovie {
 
 export const moviesApi = {
   getUserMovies: () => api.get<UserMovie[]>('/movies'),
+  addMovie: (payload: {
+    users_id?: number;
+    title: string;
+    year?: number | string | null;
+    link?: string | null;
+    comment?: string | null;
+    poster?: string | null;
+    genres_name?: string | string[] | null;
+    genres?: string[] | null;
+  }) => api.post<{ message: string; inserted: boolean; movies_id: number }>('/movies', payload),
 };
