@@ -44,23 +44,35 @@ const parsePlainTextMovieRecommendations = (responseText, requestText) => {
     .replace(/\s+/g, ' ')
     .trim();
 
-  const matches = [...sanitizedText.matchAll(/([А-Яа-яЁёA-Za-z0-9«»\"“”'’ .,'—-]+?)\s*\((\d{4})\)/g)];
+  const matches = [...sanitizedText.matchAll(/(?:^|[\n•\-–—*\s])(?:\d+[.)]\s*)?([А-Яа-яЁёA-Za-z0-9«»\"“”'’ .,'—-]+?)\s*\((\d{4})\)/g)];
 
   if (!matches.length) {
     return [];
   }
 
   const requestedGenres = extractRequestedGenres(requestText);
+  const uniqueMovies = [];
 
-  return matches.slice(0, 5).map((match) => ({
-    title_ru: normalizeMovieTitle(match[1]),
-    title: normalizeMovieTitle(match[1]),
-    year: Number(match[2]),
-    genres: requestedGenres.length ? requestedGenres : ['драма'],
-    link: '',
-    poster: '',
-    comment: 'Рекомендация добавлена автоматически из текста ответа ИИ.',
-  })).filter((movie) => movie.title_ru && movie.year);
+  for (const match of matches.slice(0, 5)) {
+    const rawTitle = normalizeMovieTitle(match[1]);
+    const year = Number(match[2]);
+
+    if (!rawTitle || !year || uniqueMovies.some((movie) => movie.title_ru === rawTitle && movie.year === year)) {
+      continue;
+    }
+
+    uniqueMovies.push({
+      title_ru: rawTitle,
+      title: rawTitle,
+      year,
+      genres: requestedGenres.length ? requestedGenres : ['драма'],
+      link: '',
+      poster: '',
+      comment: 'Рекомендация добавлена автоматически из текста ответа ИИ.',
+    });
+  }
+
+  return uniqueMovies;
 };
 
 const parseAiMoviePayload = (responseText, requestText) => {

@@ -88,13 +88,30 @@
             :style="{ 
                 transform: `translate3d(calc(-50% + ${node.x}px), calc(-50% + ${node.y}px), ${node.z}px) scale(${node.scale})`,
                 opacity: node.opacity,
-                cursor: isDragging ? 'grabbing' : 'grab'
+                cursor: 'default'
             }"
-            @mousedown="startDrag($event, index)"
         >
             <div class="node-glass">
                 <span class="node-tag">{{ node.role === 'user' ? 'YOU' : 'AI_ASSISTANT' }}</span>
                 <p class="node-content">{{ node.content }}</p>
+
+                <div v-if="node.role === 'assistant' && node.recommendations?.length" class="movie-recommendations">
+                    <button
+                        v-for="(movie, index) in node.recommendations"
+                        :key="`${movie.title ?? 'movie'}-${movie.year ?? 'year'}`"
+                        type="button"
+                        class="movie-recommendation"
+                        :class="{ 'movie-recommendation--saved': isMovieSaved(movie) }"
+                        :style="{ '--recommendation-delay': `${index * 90}ms` }"
+                        draggable="true"
+                        @dragstart="onMovieDragStart($event, movie)"
+                        @dragend="onMovieDragEnd"
+                        @click="handleRecommendationClick(movie)"
+                    >
+                        <span class="movie-recommendation__title">{{ normalizeRecommendationTitle(movie) || movie.title || movie.title_ru || 'Фильм' }}</span>
+                        <span v-if="movie.year" class="movie-recommendation__year">{{ movie.year }}</span>
+                    </button>
+                </div>
             </div>
             <div class="node-anchor" />
         </div>
@@ -154,6 +171,8 @@
             </form>
             <p v-if="aiError" class="ai-terminal-error">{{ aiError }}</p>
         </div>
+
+        <FloatingMovieListButton ref="movieLibraryButtonRef" :show-on-routes="['/ai-chat']" />
     </div>
 </template>
 
@@ -163,7 +182,10 @@
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
 import { chatApi } from '@/api/chatApi';
 import { api } from '@/api/client';
-import { sendChatMessage, fetchGenresList, type ChatMessage } from '../services/aiService';
+import FloatingMovieListButton from '@/components/FloatingMovieListButton.vue';
+import { sendChatMessage, fetchGenresList, type ChatMessage, type RecommendedMovie } from '../services/aiService';
+import { moviesApi } from '@/api/moviesApi';
+import { useAuth } from '@/composables/useAuth';
 
 
 const userMessage = ref('');
@@ -171,6 +193,29 @@ const isAiLoading = ref(false);
 const aiError = ref('');
 const chatHistory = ref<ChatMessage[]>([]);
 const aiThinkingText = ref('');
+const savedRecommendationKeys = ref<string[]>([]);
+
+const normalizeRecommendationTitle = (movie: Partial<RecommendedMovie>) => {
+    const raw = String(movie.title_ru || movie.title || '').trim();
+    if (!raw) return '';
+
+    const cleaned = raw
+        .replace(/^(?:фильм|рекомендую|советую|посмотри|посмотрите|подборка)\s*[:\-]?\s*/i, '')
+        .replace(/\s*[-–—:]\s*(?:это|подходит|для|если|когда|чтобы|лучше|советую|рекомендую|мне понравится|очень).*$/i, '')
+        .replace(/\s*\|\s*.*$/, '')
+        .replace(/\s+\((?:год|мелодрама|драма|комедия|триллер|ужасы|приключения|фантастика|криминал)\)$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    return cleaned || raw;
+};
+
+const normalizeRecommendationMovie = (movie: Partial<RecommendedMovie>) => ({
+    ...movie,
+    title_ru: normalizeRecommendationTitle(movie),
+    title: normalizeRecommendationTitle(movie),
+    comment: movie.comment || 'Рекомендация добавлена автоматически из ответа ИИ.',
+});
 
 const currentSessionId = ref<string | null>(null);
 const CHAT_SESSION_STORAGE_KEY = 'movie-tracker-chat-session-id';
@@ -237,6 +282,7 @@ let waveIdCounter = 0;
 interface LiveNode {
     role: 'user' | 'assistant';
     content: string;
+    recommendations?: RecommendedMovie[];
     x: number;
     y: number;
     z: number;
@@ -244,6 +290,8 @@ interface LiveNode {
     opacity: number;
 }
 const activeNodes = ref<LiveNode[]>([]);
+const { user } = useAuth();
+const movieLibraryButtonRef = ref<{ addMovie: (movie: RecommendedMovie) => Promise<void> } | null>(null);
 
 const coreRef = ref<HTMLElement | null>(null);
 const nodeRefs = ref<HTMLElement[]>([]);
@@ -311,6 +359,70 @@ const triggerSonarWave = () => {
     setTimeout(() => {
         sonarWaves.value = sonarWaves.value.filter(w => w.id !== id);
     }, 1500);
+};
+
+const onMovieDragStart = (event: DragEvent, movie: RecommendedMovie) => {
+    if (!event.dataTransfer) return;
+
+    const normalizedMovie = normalizeRecommendationMovie(movie);
+    event.dataTransfer.setData('application/json', JSON.stringify(normalizedMovie));
+    event.dataTransfer.setData('text/plain', normalizedMovie.title || normalizedMovie.title_ru || '');
+    event.dataTransfer.effectAllowed = 'copy';
+};
+
+const onMovieDragEnd = (event: DragEvent) => {
+    if (event.dataTransfer) {
+        event.dataTransfer.clearData();
+    }
+};
+
+const getRecommendationKey = (movie: RecommendedMovie) => `${normalizeRecommendationTitle(movie) || movie.title || movie.title_ru || 'Фильм'}-${movie.year ?? 'unknown'}`;
+
+const isMovieSaved = (movie: RecommendedMovie) => savedRecommendationKeys.value.includes(getRecommendationKey(movie));
+
+const handleRecommendationClick = async (movie: RecommendedMovie) => {
+    if (!movieLibraryButtonRef.value) return;
+
+    const normalizedMovie = normalizeRecommendationMovie(movie);
+    await movieLibraryButtonRef.value.addMovie(normalizedMovie);
+
+    const key = getRecommendationKey(normalizedMovie);
+    if (!savedRecommendationKeys.value.includes(key)) {
+        savedRecommendationKeys.value = [...savedRecommendationKeys.value, key];
+        setTimeout(() => {
+            savedRecommendationKeys.value = savedRecommendationKeys.value.filter(item => item !== key);
+        }, 1800);
+    }
+};
+
+const addMovieToLibrary = async (movie: RecommendedMovie) => {
+    if (!user.value?.users_id) {
+        aiError.value = 'Авторизуйтесь, чтобы добавлять фильмы в библиотеку';
+        return;
+    }
+
+    const normalizedMovie = {
+        users_id: user.value.users_id,
+        title: normalizeRecommendationTitle(movie) || movie.title || movie.title_ru || '',
+        year: Number(movie.year ?? 0) || undefined,
+        link: movie.link || '',
+        poster: movie.poster || '',
+        comment: movie.comment || 'Добавлено из рекомендаций ИИ',
+        genres_name: Array.isArray(movie.genres) ? movie.genres.join(', ') : '',
+    };
+
+    if (!normalizedMovie.title) {
+        return;
+    }
+
+    try {
+        await moviesApi.addMovie(normalizedMovie);
+        if (movieLibraryButtonRef.value) {
+            await movieLibraryButtonRef.value.addMovie(normalizedMovie as any);
+        }
+    } catch (error: any) {
+        aiError.value = error?.message || 'Не удалось добавить фильм в библиотеку';
+    }
 };
 
 // ============================================================
@@ -520,25 +632,27 @@ if (currentSessionId.value) {
     try {
         sonarWaves.value = [];
 
-        const aiReply = await sendChatMessage(currentText, chatHistory.value, (chunk) => {
+            const aiResponse = await sendChatMessage(currentText, chatHistory.value, (chunk) => {
             // Каждый прилетевший чанк генерирует импульс сонара!
             triggerSonarWave();
         });
+            const aiReply = aiResponse.text;
 
-        chatHistory.value.push({ role: 'user', content: currentText });
-        chatHistory.value.push({ role: 'assistant', content: aiReply });
+            chatHistory.value.push({ role: 'user', content: currentText });
+            chatHistory.value.push({ role: 'assistant', content: aiReply });
 
-        const aiIndex = activeNodes.value.length;
-        const aiCoords = generateNodeCoordinates('assistant', aiIndex);
-        activeNodes.value.push({
-            role: 'assistant',
-            content: aiReply,
-            x: aiCoords.x,
-            y: aiCoords.y,
-            z: aiCoords.z, 
-            scale: aiCoords.scale,
-            opacity: aiCoords.opacity
-        });
+            const aiIndex = activeNodes.value.length;
+            const aiCoords = generateNodeCoordinates('assistant', aiIndex);
+            activeNodes.value.push({
+                role: 'assistant',
+                content: aiReply,
+                recommendations: Array.isArray(aiResponse.savedMovies) ? aiResponse.savedMovies : [],
+                x: aiCoords.x,
+                y: aiCoords.y,
+                z: aiCoords.z, 
+                scale: aiCoords.scale,
+                opacity: aiCoords.opacity
+            });
 
         await nextTick();
         setTimeout(() => {
@@ -1232,8 +1346,118 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     color: #e2eaf0;
     font-size: 13.5px;
     line-height: 1.5;
-    margin: 0;
+    margin: 0 0 12px;
     word-break: break-word;
+}
+
+.movie-recommendations {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+   margin-top: 10px;
+   padding-top: 6px;
+   border-top: 1px solid rgba(0, 242, 254, 0.08);
+}
+
+.movie-recommendation {
+   position: relative;
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   gap: 8px;
+   padding: 8px 12px;
+   border: 1px solid rgba(0, 242, 254, 0.2);
+   border-radius: 999px;
+   background: linear-gradient(135deg, rgba(12, 18, 25, 0.7), rgba(10, 14, 18, 0.9));
+   color: #edf9ff;
+   box-shadow: 0 0 0 rgba(0, 242, 254, 0.14), inset 0 0 10px rgba(255, 255, 255, 0.02);
+   cursor: pointer;
+   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+   overflow: hidden;
+   opacity: 0;
+   transform: translateY(8px) scale(0.96);
+   animation: recommendationReveal 0.55s ease forwards;
+   animation-delay: var(--recommendation-delay, 0ms);
+   max-width: 100%;
+}
+
+.movie-recommendation::before {
+   content: '';
+   position: absolute;
+   inset: 0;
+   background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
+   transform: translateX(-110%);
+   transition: transform 0.6s ease;
+}
+
+.movie-recommendation:hover {
+   transform: translateY(-1px);
+   border-color: rgba(0, 242, 254, 0.65);
+   box-shadow: 0 0 18px rgba(0, 242, 254, 0.18), inset 0 0 16px rgba(255, 255, 255, 0.05);
+}
+
+.movie-recommendation:hover::before {
+   transform: translateX(110%);
+}
+
+.movie-recommendation:active {
+   transform: scale(0.98);
+}
+
+.movie-recommendation__title {
+   font-size: 11px;
+   font-weight: 700;
+   letter-spacing: 0.04em;
+   text-transform: uppercase;
+   white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   max-width: 100%;
+}
+
+.movie-recommendation__year {
+   font-size: 10px;
+   color: rgba(0, 242, 254, 0.85);
+   font-weight: 700;
+   letter-spacing: 0.08em;
+   flex-shrink: 0;
+}
+
+.movie-recommendation--saved {
+   border-color: rgba(105, 255, 212, 0.9);
+   background: linear-gradient(135deg, rgba(18, 40, 36, 0.9), rgba(10, 18, 22, 0.95));
+   box-shadow: 0 0 18px rgba(105, 255, 212, 0.22), inset 0 0 16px rgba(105, 255, 212, 0.08);
+   animation: recommendationSavedPulse 0.9s ease;
+}
+
+.movie-recommendation--saved .movie-recommendation__year {
+   color: rgba(105, 255, 212, 1);
+}
+
+@keyframes recommendationSavedPulse {
+   0% {
+       transform: scale(1);
+       box-shadow: 0 0 0 rgba(105, 255, 212, 0);
+   }
+   35% {
+       transform: scale(1.04);
+       box-shadow: 0 0 22px rgba(105, 255, 212, 0.42);
+   }
+   100% {
+       transform: scale(1);
+       box-shadow: 0 0 0 rgba(105, 255, 212, 0);
+   }
+}
+
+@keyframes recommendationReveal {
+   0% {
+       opacity: 0;
+       transform: translateY(8px) scale(0.96);
+   }
+   100% {
+       opacity: 1;
+       transform: translateY(0) scale(1);
+   }
 }
 
 /* ============================================================

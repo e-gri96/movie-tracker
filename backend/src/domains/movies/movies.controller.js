@@ -22,13 +22,13 @@ export const getAllMoviesController = async (req, res) => {
 };
 
 export const getMoviesController = async (req, res) => {
-  const user = req.body.login;
+  const user = req.body?.login || req.query?.login || req.user?.login || req.user?.username;
 
   try {
     const rows = await getMoviesService({ login: user });
 
     if (rows.length === 0) {
-      return res.status(200).json({ message: 'У вас нет фильмов, которые вы хотите посмотреть. Давайте добавим?' });
+      return res.status(200).json([]);
     }
 
     return res.status(200).json(rows);

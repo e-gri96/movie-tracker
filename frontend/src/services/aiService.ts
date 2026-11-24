@@ -19,6 +19,21 @@ export interface SavedMessage {
     metaGenres?: number[];
 }
 
+export interface RecommendedMovie {
+    title?: string;
+    title_ru?: string;
+    year?: number | string | null;
+    genres?: string[] | null;
+    link?: string | null;
+    poster?: string | null;
+    comment?: string | null;
+}
+
+export interface ChatResponse {
+    text: string;
+    savedMovies: RecommendedMovie[];
+}
+
 /**
  * Отправляет сообщение роботу-ассистенту с сохранением истории контекста
  * @param message Текущий текст сообщения от пользователя
@@ -28,7 +43,7 @@ export const sendChatMessage = async (
     message: string, 
     history: ChatMessage[], 
     onThinking: (chunk: string) => void
-): Promise<string> => {
+): Promise<ChatResponse> => {
     
     const payload = {
         message: message,
@@ -42,6 +57,7 @@ export const sendChatMessage = async (
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let finalContent = '';
+    let savedMovies: RecommendedMovie[] = [];
     let buffer = '';
 
     while (true) {
@@ -62,7 +78,8 @@ export const sendChatMessage = async (
                 if (data.type === 'thinking') {
                     onThinking(data.chunk); 
                 } else if (data.type === 'content') {
-                    finalContent = data.fullText; 
+                    finalContent = data.fullText ?? '';
+                    savedMovies = Array.isArray(data.savedMovies) ? data.savedMovies : [];
                 } else if (data.type === 'error') {
                     throw new Error(data.message);
                 }
@@ -72,7 +89,10 @@ export const sendChatMessage = async (
         }
     }
 
-    return finalContent;
+    return {
+        text: finalContent,
+        savedMovies,
+    };
 };
 
 export const fetchGenresList = async (): Promise<Array<{ id: number | string; name: string }>> => {
