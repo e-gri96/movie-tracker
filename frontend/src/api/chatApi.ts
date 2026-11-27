@@ -29,6 +29,7 @@ export const chatApi = {
     role: 'user' | 'assistant';
     content: string;
     genreIds?: Array<number | string>;
+    movies?: Array<Record<string, unknown>>
   }) => api.post('/chat/messages', payload),
   getHistory: (sessionId: string | number) => api.get<DbChatMessage[]>(`/chat/sessions/${sessionId}/messages`),
 };

@@ -9,13 +9,27 @@
       <span class="movie-list-trigger__icon">
         <img v-if="iconSrc" :src="iconSrc" :alt="title" />
         <svg v-else viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M5 6.75A2.75 2.75 0 0 1 7.75 4h8.5A2.75 2.75 0 0 1 19 6.75v10.5A2.75 2.75 0 0 1 16.25 20h-8.5A2.75 2.75 0 0 1 5 17.25V6.75Zm2.75-.75a.75.75 0 0 0-.75.75v10.5c0 .41.34.75.75.75h8.5a.75.75 0 0 0 .75-.75V6.75a.75.75 0 0 0-.75-.75h-8.5Zm1.5 2.5h5.5M8.25 12h7.5M8.25 15h4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Перекладина холста-спинки (толще остального — именно она "делает" стульчика) -->
+          <path d="M6 4h12"
+                fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Боковые стойки спинки -->
+          <path d="M6 4v7M18 4v7"
+                fill="none" stroke="currentColor" stroke-width="1.7"
+                stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Сиденье -->
+          <path d="M4.5 11h15v2h-15z"
+                fill="none" stroke="currentColor" stroke-width="1.7"
+                stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Складные Х-ножки -->
+          <path d="M4.5 13l15 8.5M19.5 13l-15 8.5"
+                fill="none" stroke="currentColor" stroke-width="1.7"
+                stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </span>
     </button>
 
     <Transition name="movie-list-panel">
-      <aside v-if="isOpen" class="movie-list-panel">
+      <aside v-if="isOpen" class="movie-list-panel" @wheel.stop>
         <div class="movie-list-panel__header">
           <div>
             <p class="movie-list-panel__eyebrow">Личная библиотека</p>
@@ -64,7 +78,7 @@ const props = withDefaults(
     title: 'Мои фильмы',
     visible: true,
     showOnRoutes: () => ['/ai-chat'],
-    iconSrc: new URL('../assets/movie-list-ticket-icon.svg', import.meta.url).href,
+    iconSrc: '',
   },
 );
 
@@ -75,111 +89,79 @@ const loading = ref(false);
 const error = ref('');
 const movies = ref<UserMovie[]>([]);
 
-const normalizeMoviePayload = (movie: Partial<UserMovie> & {
+type RecommendedMovieInput = Partial<UserMovie> & {
+  movies_id?: number;
   title?: string;
   title_ru?: string;
   year?: number | string | null;
-  genres_name?: string | null;
-  genres?: string[] | string | null;
-  users_id?: number | string | null;
-  link?: string | null;
-  poster?: string | null;
-  comment?: string | null;
-}) => ({
-  users_id: user.value?.users_id,
-  title: movie.title || movie.title_ru || 'Без названия',
-  year: Number(movie.year ?? 0) || undefined,
-  link: movie.link || '',
-  poster: movie.poster || '',
-  comment: movie.comment || 'Добавлено из рекомендаций ИИ',
-  genres_name: Array.isArray(movie.genres)
-    ? movie.genres.join(', ')
-    : typeof movie.genres === 'string'
-      ? movie.genres
-      : movie.genres_name || '',
-});
+};
 
 const loadMovies = async () => {
   if (!user.value?.login) {
     movies.value = [];
     return;
   }
-
   loading.value = true;
   error.value = '';
-
   try {
     const response = await moviesApi.getUserMovies();
     movies.value = Array.isArray(response) ? response : [];
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Не удалось загрузить список фильмов';
-    error.value = message;
+    error.value = err instanceof Error ? err.message : 'Не удалось загрузить список фильмов';
     movies.value = [];
   } finally {
     loading.value = false;
   }
 };
 
-const addMovie = async (movie: Partial<UserMovie> & { title?: string; title_ru?: string; year?: number | string | null; genres?: string[] | string | null; genres_name?: string | null; users_id?: number | string | null; }) => {
+// Личная библиотека: фильм уже в movies (movies_id пришёл от ИИ),
+// мы создаём только запись в watch_history
+const addMovie = async (movie: RecommendedMovieInput) => {
   if (!user.value?.users_id) {
     error.value = 'Авторизуйтесь, чтобы добавить фильм в библиотеку';
     isOpen.value = true;
     return;
   }
 
-  const payload = normalizeMoviePayload(movie);
-
-  if (!payload.title || payload.title === 'Без названия') {
+  if (!movie.movies_id) {
+    error.value = 'Не найден movies_id — фильм не был сохранён ИИ';
+    isOpen.value = true;
     return;
   }
 
   try {
-    await moviesApi.addMovie(payload);
+    await moviesApi.addToWatchHistory({
+      movies_id: movie.movies_id,
+      users_id: user.value.users_id,
+      status: 'planned',
+    });
     await loadMovies();
     isOpen.value = true;
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Не удалось добавить фильм в библиотеку';
-    error.value = message;
+    error.value = err instanceof Error ? err.message : 'Не удалось добавить фильм';
     isOpen.value = true;
   }
 };
 
 const handleDrop = async (event: DragEvent) => {
   const rawMovie = event.dataTransfer?.getData('application/json');
-  const rawTitle = event.dataTransfer?.getData('text/plain');
-
-  if (!rawMovie && !rawTitle) return;
+  if (!rawMovie) return;
 
   try {
-    if (rawMovie) {
-      const movie = JSON.parse(rawMovie);
-      await addMovie(movie);
-      return;
-    }
-
-    if (rawTitle) {
-      await addMovie({ title: rawTitle.trim() });
-    }
+    const movie = JSON.parse(rawMovie) as RecommendedMovieInput;
+    await addMovie(movie);
   } catch {
     // noop
   }
 };
 
 const isVisible = computed(() => {
-  if (!props.visible) {
-    return false;
-  }
-
-  if (!props.showOnRoutes.length) {
-    return true;
-  }
-
+  if (!props.visible) return false;
+  if (!props.showOnRoutes.length) return true;
   return props.showOnRoutes.includes(route.path);
 });
 
-const closePanel = () => {
-  isOpen.value = false;
-};
+const closePanel = () => { isOpen.value = false; };
 
 const togglePanel = async () => {
   if (!user.value?.login) {
@@ -187,39 +169,23 @@ const togglePanel = async () => {
     isOpen.value = true;
     return;
   }
-
   isOpen.value = !isOpen.value;
-
-  if (!isOpen.value || movies.value.length > 0) {
-    return;
-  }
-
+  if (!isOpen.value || movies.value.length > 0) return;
   await loadMovies();
 };
 
-watch(
-  () => route.path,
-  () => {
-    closePanel();
-  },
-);
+watch(() => route.path, () => { closePanel(); });
 
 watch(
   () => user.value?.login,
   async (login) => {
-    if (!login) {
-      movies.value = [];
-      return;
-    }
-
+    if (!login) { movies.value = []; return; }
     await loadMovies();
   },
   { immediate: true },
 );
 
-defineExpose({
-  addMovie,
-});
+defineExpose({ addMovie });
 </script>
 
 <style scoped>
@@ -287,6 +253,8 @@ defineExpose({
   bottom: 82px;
   width: min(360px, calc(100vw - 32px));
   max-height: min(460px, 68vh);
+  display: flex;
+  flex-direction: column;
   background: rgba(12, 16, 20, 0.46);
   border: 1px solid rgba(0, 242, 254, 0.08);
   border-radius: 16px;
@@ -306,6 +274,36 @@ defineExpose({
   padding: 14px 16px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   background: transparent;
+  flex-shrink: 0;
+}
+
+.movie-list-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 242, 254, 0.35) transparent;
+}
+
+.movie-list-panel__list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.movie-list-panel__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.movie-list-panel__list::-webkit-scrollbar-thumb {
+  background: rgba(0, 242, 254, 0.3);
+  border-radius: 999px;
+}
+
+.movie-list-panel__list::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 242, 254, 0.65);
 }
 
 .movie-list-panel__eyebrow {
@@ -348,14 +346,6 @@ defineExpose({
 
 .movie-list-panel__state--error {
   color: #ff9aa8;
-}
-
-.movie-list-panel__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 380px;
-  overflow-y: auto;
 }
 
 .movie-list-panel__item {

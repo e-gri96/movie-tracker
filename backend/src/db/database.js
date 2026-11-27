@@ -34,7 +34,7 @@ const createSshTunnel = async () => {
             username: process.env.SSH_USER,
         };
 
-        const privateKeyPath = process.env.SSH_PRIVATE_KEY_PATH || 'C:\\Users\\WH-PC\\.ssh\\id_rsa_nopass';
+        const privateKeyPath = process.env.SSH_PRIVATE_KEY_PATH || '/Users/katerinandrevna/.ssh/id_ed25519';
         const sshPrivateKey = process.env.SSH_PRIVATE_KEY;
 
         if (sshPrivateKey) {
@@ -91,7 +91,7 @@ export const waitForTunnel = () => {
                     resolve();
                 }
             }, 100);
-            
+
             // Таймаут 30 секунд
             setTimeout(() => {
                 clearInterval(checkInterval);

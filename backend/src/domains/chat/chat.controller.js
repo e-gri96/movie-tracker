@@ -2,10 +2,10 @@ import { processChatRequest, createChatSessionService, saveChatMessageService, g
 
 export const chatWithLLMController = async (req, res) => {
   try {
-    const { message, history = [] } = req.body;
+    const { message, history = [], sessionId } = req.body;
     const userName = req.user?.login;
 
-    await processChatRequest({ message, history, userName, res });
+    await processChatRequest({ message, history, userName, sessionId, res });
   } catch (error) {
     console.error('General Controller Error:', error);
     if (!res.headersSent) {
@@ -32,14 +32,14 @@ export const createChatSessionController = async (req, res) => {
 };
 
 export const saveChatMessageController = async (req, res) => {
-  const { sessionId, role, content, genreIds } = req.body;
+  const { sessionId, role, content, genreIds, movies } = req.body;
 
   if (!sessionId || !role || !content) {
     return res.status(400).json({ error: 'Отсутствуют обязательные поля: sessionId, role или content' });
   }
 
   try {
-    const message = await saveChatMessageService({ sessionId, role, content, genreIds });
+    const message = await saveChatMessageService({ sessionId, role, content, genreIds, movies });
     return res.status(201).json(message);
   } catch (err) {
     console.error('❌ ОШИБКА PG ПРИ СОХРАНЕНИИ СООБЩЕНИЯ:', err.message);

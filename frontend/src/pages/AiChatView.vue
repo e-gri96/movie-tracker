@@ -83,7 +83,7 @@
             class="ai-node"
             :class="[
                 node.role === 'user' ? 'node-user' : 'node-assistant',
-                { 'is-dragging': draggedNodeIndex === index }
+                { 'is-dragging': draggedNodeIndex === index, 'is-scrolling': isScrolling }
             ]"
             :style="{ 
                 transform: `translate3d(calc(-50% + ${node.x}px), calc(-50% + ${node.y}px), ${node.z}px) scale(${node.scale})`,
@@ -181,7 +181,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
 import { chatApi } from '@/api/chatApi';
-import { api } from '@/api/client';
 import FloatingMovieListButton from '@/components/FloatingMovieListButton.vue';
 import { sendChatMessage, fetchGenresList, type ChatMessage, type RecommendedMovie } from '../services/aiService';
 import { moviesApi } from '@/api/moviesApi';
@@ -253,6 +252,7 @@ const hydrateChatHistory = async (sessionId: string | number | null) => {
         activeNodes.value.push({
             role,
             content: msg.content,
+            recommendations: Array.isArray(msg.metaMovies) ? msg.metaMovies : [],
             x: coords.x,
             y: coords.y,
             z: coords.z,
@@ -274,6 +274,27 @@ const isDragging = ref(false);
 
 // Состояние скролла и перспективы
 const scrollOffset = ref(0);
+
+const isScrolling = ref(false);
+let scrollEndTimer: number | undefined;
+
+const handleWheel = (event: WheelEvent) => {
+    // Нормализуем deltaY: пиксели / строки / страницы
+    let delta = event.deltaY;
+    if (event.deltaMode === 1) delta *= 16;
+    else if (event.deltaMode === 2) delta *= window.innerHeight;
+
+    // Стандартный чат:
+    //   колесо вверх (deltaY < 0) → смотрим историю (ноды двигаются вниз)
+    //   колесо вниз  (deltaY > 0) → возвращаемся к последним (ноды двигаются вверх)
+    scrollOffset.value -= delta * 0.6;
+    updateNodesPositions();
+
+    // На время серии wheel-событий включаем «быструю» интерполяцию
+    isScrolling.value = true;
+    if (scrollEndTimer) window.clearTimeout(scrollEndTimer);
+    scrollEndTimer = window.setTimeout(() => { isScrolling.value = false; }, 150);
+};
 
 interface SonarWave { id: number; }
 const sonarWaves = ref<SonarWave[]>([]);
@@ -305,16 +326,6 @@ const textEnergy = ref(0);
 
 // Состояние для сфер-жанров
 interface GenreNode {
-    name: string;
-    x: number;       // Текущий X на экране
-    y: number;       // Текущий Y на экране
-    startX: number;  // Исходный X (база)
-    startY: number;  // Исходный Y (база)
-    scale: number;   // Динамический масштаб
-    opacity: number; // Динамическая прозрачность
-}
-
-interface GenreNode {
     id: number | string; // Реальный ID из Postgres
     name: string;
     x: number;       
@@ -329,6 +340,7 @@ interface DbChatMessage {
     role: 'user' | 'assistant';
     content: string;
     metaGenres?: Array<number | string> | null;
+    metaMovies?: RecommendedMovie[] | null;
 }
 
 const draggedGenreIndex = ref<number | null>(null);
@@ -338,6 +350,7 @@ const genreDragOffset = ref({ x: 0, y: 0 });
 const genreNodes = ref<GenreNode[]>([]);
 
 const selectedGenreIds = ref<Array<number | string>>([]);
+const pendingGenreNames = ref<string[]>([]);
 // Временное хранилище стартовых координат каждого жанра в группе в момент mousedown
 const groupStartCoords = ref<Array<{ id: number | string; x: number; y: number }>>([]);
 
@@ -443,7 +456,10 @@ const saveChatMessageToDb = async (
     sessionId: string | number | null,
     role: 'user' | 'assistant',
     content: string,
-    genreIds?: Array<number | string>
+    options?: {
+        genreIds?: Array<number | string>;
+        movies?: RecommendedMovie[];
+    },
 ) => {
     if (!sessionId) throw new Error('sessionId не задан');
 
@@ -451,11 +467,11 @@ const saveChatMessageToDb = async (
         sessionId,
         role,
         content,
-        genreIds,
+        genreIds: options?.genreIds,
+        movies: options?.movies,
     });
 };
 
-// ИСТОРИЯ: Функция инициализации сессии и загрузки логов сообщений
 const initChatSession = async () => {
     try {
         const storedSessionId = getStoredSessionId();
@@ -476,8 +492,10 @@ const initChatSession = async () => {
     }
 };
 
+const handleResize = () => updateNodesPositions();
 
 onMounted(async () => {
+    window.addEventListener('resize', handleResize);
     try {
         // Запрашиваем реальные жанры из базы данных
         const genresData = await fetchGenresList();
@@ -493,6 +511,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    window.removeEventListener('resize', handleResize);
+    if (scrollEndTimer) window.clearTimeout(scrollEndTimer);
 
     // Чистим абсолютно все слушатели мыши и перетаскивания
     document.removeEventListener('mousemove', onDrag);
@@ -585,7 +605,13 @@ const handleSendMessage = async () => {
 
     const currentText = userMessage.value;
 
-    const snapshotGenreIds = [...selectedGenreIds.value]; 
+    const snapshotGenreNames = pendingGenreNames.value.length > 0
+        ? [...pendingGenreNames.value]
+        : genreNodes.value
+            .filter(g => selectedGenreIds.value.some(id => id.toString() === g.id.toString()))
+            .map(g => g.name);
+
+    pendingGenreNames.value = [];
 
     aiError.value = '';
     isAiLoading.value = true;
@@ -603,67 +629,78 @@ const handleSendMessage = async () => {
 
     const userIndex = activeNodes.value.length;
     const userCoords = generateNodeCoordinates('user', userIndex);
-activeNodes.value.push({
-    role: 'user',
-    content: currentText,
-    x: userCoords.x,
-    y: userCoords.y,
-    z: userCoords.z, 
-    scale: userCoords.scale,
-    opacity: userCoords.opacity
-});
+    activeNodes.value.push({
+        role: 'user',
+        content: currentText,
+        x: userCoords.x,
+        y: userCoords.y,
+        z: userCoords.z, 
+        scale: userCoords.scale,
+        opacity: userCoords.opacity
+    });
 
     await nextTick();
     setTimeout(() => {
     updateNodesPositions();
 }, 50); 
 
-if (currentSessionId.value) {
-        await saveChatMessageToDb(
-            currentSessionId.value, 
-            'user', 
-            currentText, 
-            snapshotGenreIds // Массив ID жанров уйдет в meta_genres базы данных
-        ).catch(err => console.error('Ошибка сохранения сообщения юзера:', err));
-    }
+    await nextTick();
+        setTimeout(() => {
+            updateNodesPositions();
+        }, 50); 
 
+        if (currentSessionId.value) {
+            await saveChatMessageToDb(
+                currentSessionId.value,
+                'user',
+                currentText,
+                { genreIds: snapshotGenreNames }
+            ).catch(err => console.error('Ошибка сохранения сообщения юзера:', err));
+        }
     selectedGenreIds.value = []; 
 
     try {
         sonarWaves.value = [];
 
-            const aiResponse = await sendChatMessage(currentText, chatHistory.value, (chunk) => {
-            // Каждый прилетевший чанк генерирует импульс сонара!
-            triggerSonarWave();
+        // 1. Сначала получаем ответ и фильмы от ИИ
+        const aiResponse = await sendChatMessage(
+            currentText, 
+            chatHistory.value, 
+            (chunk) => { triggerSonarWave(); }, 
+            currentSessionId.value
+        );
+        const aiReply = aiResponse.text;
+        const recommendedMovies = Array.isArray(aiResponse.savedMovies) ? aiResponse.savedMovies : [];
+
+        // 2. Обновляем локальную историю и добавляем ноду на экран
+        chatHistory.value.push({ role: 'user', content: currentText });
+        chatHistory.value.push({ role: 'assistant', content: aiReply });
+
+        const aiIndex = activeNodes.value.length;
+        const aiCoords = generateNodeCoordinates('assistant', aiIndex);
+        activeNodes.value.push({
+            role: 'assistant',
+            content: aiReply,
+            recommendations: recommendedMovies,
+            x: aiCoords.x,
+            y: aiCoords.y,
+            z: aiCoords.z, 
+            scale: aiCoords.scale,
+            opacity: aiCoords.opacity
         });
-            const aiReply = aiResponse.text;
-
-            chatHistory.value.push({ role: 'user', content: currentText });
-            chatHistory.value.push({ role: 'assistant', content: aiReply });
-
-            const aiIndex = activeNodes.value.length;
-            const aiCoords = generateNodeCoordinates('assistant', aiIndex);
-            activeNodes.value.push({
-                role: 'assistant',
-                content: aiReply,
-                recommendations: Array.isArray(aiResponse.savedMovies) ? aiResponse.savedMovies : [],
-                x: aiCoords.x,
-                y: aiCoords.y,
-                z: aiCoords.z, 
-                scale: aiCoords.scale,
-                opacity: aiCoords.opacity
-            });
 
         await nextTick();
         setTimeout(() => {
             updateNodesPositions();
-    }, 50);
+        }, 50);
 
+        // 3. И только теперь сохраняем ответ ассистента вместе с фильмами в БД
         if (currentSessionId.value) {
             await saveChatMessageToDb(
                 currentSessionId.value, 
                 'assistant', 
-                aiReply
+                aiReply,
+                { movies: recommendedMovies }
             ).catch(err => console.error('Ошибка сохранения сообщения ИИ:', err));
         }
 
@@ -672,16 +709,14 @@ if (currentSessionId.value) {
         activeNodes.value.pop();
     } finally {
         isAiLoading.value = false;
-
     }
+
 };
 
 // 2. Метод отклика на ввод текста
 const handleTypingResponse = () => {
     const length = userMessage.value.length;
     
-    // Рассчитываем энергию на основе длины строки (максимум при 40 символах)
-    // Ограничиваем значение жестко от 0 до 1
     textEnergy.value = Math.min(length / 90, 1);
 };
 
@@ -730,13 +765,6 @@ const stopDrag = () => {
     document.removeEventListener('mouseup', stopDrag);
 };
 
-// Функция обработки скролла
-const handleWheel = (event: WheelEvent) => {
-    // Изменили направление: скролл мыши вниз (deltaY > 0) двигает ленту вверх (увеличивает scrollOffset)
-    scrollOffset.value = Math.max(0, scrollOffset.value + event.deltaY * 0.6);
-    updateNodesPositions();
-};
-
 // Обновляем позиции всех нод: две колонки + фиксированный шаг + затухание сверху + обход сферы
 const updateNodesPositions = () => {
     const gap = 24; 
@@ -757,7 +785,11 @@ const updateNodesPositions = () => {
         if (i < activeNodes.value.length - 1) totalChainHeight += gap;
     });
 
-    scrollOffset.value = Math.max(0, Math.min(totalChainHeight, scrollOffset.value));
+    // Не даём уехать дальше, чем до первого сообщения у верхней границы
+    const topMargin = innerHeight * 0.15;
+    const maxScroll = Math.max(0, totalChainHeight - bottomBase + topMargin);
+    scrollOffset.value = Math.max(0, Math.min(maxScroll, scrollOffset.value));
+
     let currentY = bottomBase + scrollOffset.value;
 
     for (let i = activeNodes.value.length - 1; i >= 0; i--) {
@@ -1003,16 +1035,19 @@ const stopGenreDrag = () => {
 
     // Если дотащили до центральной сферы ИИ (ближе 85px)
     if (distanceToCore < 85 && draggedGenres.length > 0) {
-        const genreNames = draggedGenres.map(g => g.name).join(', ');
+        const genreNamesList = draggedGenres.map(g => g.name);
+        const genreNames = genreNamesList.join(', ');
 
         draggedGenres.forEach(genre => {
             genre.scale = 0;
             genre.opacity = 0;
         });
 
-        
+        // Запоминаем массив строк с названиями жанров перед отправкой сообщения
+        pendingGenreNames.value = genreNamesList;
         userMessage.value = `Подбери лучший фильм с жанрами: ${genreNames}`;
         handleSendMessage();
+        
         selectedGenreIds.value = []; 
 
         setTimeout(() => {
@@ -1288,6 +1323,10 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 
 .ai-node:not(.is-dragging) {
     transition: transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.5s ease-out;
+}
+
+.ai-node.is-scrolling {
+    transition: opacity 0.1s linear;
 }
 
 .ai-node.is-dragging { z-index: 100; }

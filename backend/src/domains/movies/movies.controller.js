@@ -4,6 +4,7 @@ import {
   addMoviesService,
   addRatingsService,
   updateStatusService,
+  addWatchHistoryService,
 } from './movies.service.js';
 
 export const getAllMoviesController = async (req, res) => {
@@ -69,3 +70,13 @@ export const updateStatusController = async (req, res) => {
     return res.status(500).json({ error: 'Ошибка обновления статуса' });
   }
 };
+
+export const addWatchHistoryController = async (req, res) => {
+  try {
+    const result = await addWatchHistoryService(req.body);
+    return res.status(200).json(result);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка добавления фильма в карточку' });
+  }
+}

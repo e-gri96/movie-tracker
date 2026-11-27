@@ -27,6 +27,8 @@ export interface RecommendedMovie {
     link?: string | null;
     poster?: string | null;
     comment?: string | null;
+    movies_id?: number;
+    [key: string]: unknown;
 }
 
 export interface ChatResponse {
@@ -40,14 +42,16 @@ export interface ChatResponse {
  * @param history Накопленная история переписки (массив ChatMessage)
  */
 export const sendChatMessage = async (
-    message: string, 
-    history: ChatMessage[], 
-    onThinking: (chunk: string) => void
+    message: string,
+    history: ChatMessage[],
+    onThinking: (chunk: string) => void,
+    sessionId?: string | null
 ): Promise<ChatResponse> => {
-    
+
     const payload = {
         message: message,
-        history: history
+        history: history,
+        sessionId: sessionId
     };
 
     const response = await chatApi.streamMessage(payload);
@@ -74,9 +78,9 @@ export const sendChatMessage = async (
 
             try {
                 const data = JSON.parse(cleanLine.slice(6));
-                
+
                 if (data.type === 'thinking') {
-                    onThinking(data.chunk); 
+                    onThinking(data.chunk);
                 } else if (data.type === 'content') {
                     finalContent = data.fullText ?? '';
                     savedMovies = Array.isArray(data.savedMovies) ? data.savedMovies : [];
@@ -119,21 +123,21 @@ export const createChatSession = async (userId: number, title: string): Promise<
 
 
 export const saveChatMessageToDb = async (
-        sessionId: string, 
-        role: 'user' | 'assistant', 
-        content: string, 
-        genreIds: Array<number | string> = []
-    ): Promise<void> => {
+    sessionId: string,
+    role: 'user' | 'assistant',
+    content: string,
+    genreIds: Array<number | string> = [],
+    meta_movies: Array<string> = []
+): Promise<void> => {
     try {
         const validGenreIds = genreIds
-            .map(id => Number(id))
-            .filter(id => !isNaN(id));
+            .map(id => id)
 
         await chatApi.saveMessage({
             sessionId,
             role,
             content,
-            genreIds: validGenreIds,
+            genreIds: validGenreIds
         });
     } catch (error) {
         console.error('Ошибка aiService при сохранении сообщения:', error);
