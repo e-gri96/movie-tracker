@@ -27,22 +27,21 @@
             <defs>
                 <!-- Плавный градиент, где точки цвета будут непрерывно скользить -->
                 <linearGradient id="quantum-line-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <!-- Фоновый полупрозрачный неон по краям -->
-                    <stop offset="0%" stop-color="rgba(0, 242, 254, 0.15)" />
+                    <stop offset="0%" stop-color="rgba(0, 242, 254, 0.2)" />
                     
-                    <!-- Светленькое ядро импульса с мягким шлейфом, которое будет двигаться -->
-                    <stop offset="20%" stop-color="rgba(0, 242, 254, 0.4)">
+                    <stop offset="20%" stop-color="rgba(120, 160, 255, 0.45)">
                         <animate attributeName="offset" values="0; 0.7; 1" dur="4s" repeatCount="indefinite" />
                     </stop>
-                    <stop offset="50%" stop-color="#ffffff"> <!-- Самая светлая точка пульса -->
+                    <stop offset="50%" stop-color="#e8d8ff">
                         <animate attributeName="offset" values="0.1; 0.8; 1" dur="4s" repeatCount="indefinite" />
                     </stop>
-                    <stop offset="80%" stop-color="rgba(0, 242, 254, 0.4)">
+                    <stop offset="80%" stop-color="rgba(165, 105, 255, 0.45)">
                         <animate attributeName="offset" values="0.3; 0.9; 1" dur="4s" repeatCount="indefinite" />
                     </stop>
 
-                    <stop offset="100%" stop-color="rgba(0, 242, 254, 0.15)" />
+                    <stop offset="100%" stop-color="rgba(165, 105, 255, 0.2)" />
                 </linearGradient>
+
             </defs>
             
             <!-- Тонкая, абсолютно статичная лазерная линия -->
@@ -1653,37 +1652,38 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 
 .node-glass {
     padding: 16px 20px;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border-radius: 14px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 16px;
     transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 15px 35px rgba(4, 6, 16, 0.55);
 }
 
+/* Сообщения пользователя — с мягким лавандово-фиолетовым акцентом */
 .node-user .node-glass {
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-left: 3px solid rgba(255, 255, 255, 0.4);
-    background: rgba(15, 20, 25, 0.75);
+    border: 1px solid rgba(165, 115, 255, 0.16);
+    border-left: 3px solid rgba(175, 125, 255, 0.55);
+    background: linear-gradient(135deg, rgba(18, 16, 34, 0.72), rgba(10, 12, 24, 0.82));
     text-align: left;
 }
 
 .node-user:hover .node-glass {
-    border-color: rgba(255, 255, 255, 0.4);
-    border-left-color: rgba(255, 255, 255, 0.8);
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), 0 0 20px rgba(255, 255, 255, 0.08);
+    border-color: rgba(185, 140, 255, 0.42);
+    border-left-color: #c59bff;
+    box-shadow: 0 15px 35px rgba(4, 6, 16, 0.6), 0 0 24px rgba(155, 95, 255, 0.14);
 }
 
 .node-assistant .node-glass {
-    border: 1px solid rgba(0, 242, 254, 0.12);
-    border-left: 3px solid rgba(0, 242, 254, 0.6);
-    background: rgba(6, 12, 18, 0.75);
+    border: 1px solid rgba(100, 195, 255, 0.16);
+    border-left: 3px solid rgba(0, 242, 254, 0.65);
+    background: linear-gradient(135deg, rgba(10, 20, 38, 0.74), rgba(16, 14, 34, 0.82));
     text-align: left;
 }
 
 .node-assistant:hover .node-glass {
-    border-color: rgba(0, 242, 254, 0.5);
+    border-color: rgba(120, 200, 255, 0.45);
     border-left-color: #00f2fe;
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), 0 0 25px rgba(0, 242, 254, 0.12);
+    box-shadow: 0 15px 35px rgba(4, 6, 16, 0.6), 0 0 28px rgba(80, 160, 255, 0.16);
 }
 
 .node-tag {
@@ -1693,8 +1693,8 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     display: block;
     margin-bottom: 8px;
 }
-.node-user .node-tag { color: rgba(255, 255, 255, 0.35); }
-.node-assistant .node-tag { color: rgba(0, 242, 254, 0.6); }
+.node-user .node-tag { color: rgba(195, 165, 255, 0.5); }
+.node-assistant .node-tag { color: rgba(110, 225, 255, 0.7); }
 
 .node-content {
     color: #e2eaf0;
@@ -1709,8 +1709,8 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    flex-wrap: wrap;
    gap: 8px;
    margin-top: 10px;
-   padding-top: 6px;
-   border-top: 1px solid rgba(0, 242, 254, 0.08);
+   padding-top: 8px;
+   border-top: 1px solid rgba(140, 165, 255, 0.1);
 }
 
 .movie-recommendation {
@@ -1719,20 +1719,34 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    align-items: center;
    justify-content: center;
    gap: 8px;
-   padding: 8px 12px;
-   border: 1px solid rgba(0, 242, 254, 0.2);
+   padding: 7px 12px;
+   border: 1px solid rgba(120, 180, 255, 0.22);
    border-radius: 999px;
-   background: linear-gradient(135deg, rgba(12, 18, 25, 0.7), rgba(10, 14, 18, 0.9));
-   color: #edf9ff;
-   box-shadow: 0 0 0 rgba(0, 242, 254, 0.14), inset 0 0 10px rgba(255, 255, 255, 0.02);
+   background: linear-gradient(135deg, rgba(16, 24, 46, 0.75), rgba(22, 16, 42, 0.88));
+   color: #edf6ff;
+   box-shadow: inset 0 0 12px rgba(150, 120, 255, 0.06);
    cursor: pointer;
-   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
    overflow: hidden;
    opacity: 0;
    transform: translateY(8px) scale(0.96);
    animation: recommendationReveal 0.55s ease forwards;
    animation-delay: var(--recommendation-delay, 0ms);
    max-width: 100%;
+}
+
+.movie-recommendation:hover {
+   transform: translateY(-1px);
+   border-color: rgba(165, 130, 255, 0.65);
+   box-shadow: 0 0 18px rgba(120, 150, 255, 0.24), inset 0 0 16px rgba(0, 242, 254, 0.08);
+}
+
+.movie-recommendation__year {
+   font-size: 10px;
+   color: #9be8ff;
+   font-weight: 700;
+   letter-spacing: 0.08em;
+   flex-shrink: 0;
 }
 
 .movie-recommendation::before {
@@ -1742,12 +1756,6 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
    transform: translateX(-110%);
    transition: transform 0.6s ease;
-}
-
-.movie-recommendation:hover {
-   transform: translateY(-1px);
-   border-color: rgba(0, 242, 254, 0.65);
-   box-shadow: 0 0 18px rgba(0, 242, 254, 0.18), inset 0 0 16px rgba(255, 255, 255, 0.05);
 }
 
 .movie-recommendation:hover::before {
@@ -1769,23 +1777,15 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
    max-width: 100%;
 }
 
-.movie-recommendation__year {
-   font-size: 10px;
-   color: rgba(0, 242, 254, 0.85);
-   font-weight: 700;
-   letter-spacing: 0.08em;
-   flex-shrink: 0;
-}
-
 .movie-recommendation--saved {
-   border-color: rgba(105, 255, 212, 0.9);
-   background: linear-gradient(135deg, rgba(18, 40, 36, 0.9), rgba(10, 18, 22, 0.95));
-   box-shadow: 0 0 18px rgba(105, 255, 212, 0.22), inset 0 0 16px rgba(105, 255, 212, 0.08);
+   border-color: rgba(110, 240, 215, 0.85);
+   background: linear-gradient(135deg, rgba(16, 36, 46, 0.9), rgba(20, 18, 42, 0.95));
+   box-shadow: 0 0 18px rgba(110, 240, 215, 0.25), inset 0 0 16px rgba(130, 140, 255, 0.12);
    animation: recommendationSavedPulse 0.9s ease;
 }
 
 .movie-recommendation--saved .movie-recommendation__year {
-   color: rgba(105, 255, 212, 1);
+   color: #8cf5e0;
 }
 
 @keyframes recommendationSavedPulse {
@@ -1861,20 +1861,20 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 
 .ai-input-wrapper {
     display: flex;
-    background: rgba(6, 9, 10, 0.7);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(0, 242, 254, 0.15);
+    background: linear-gradient(135deg, rgba(10, 15, 28, 0.78), rgba(16, 12, 30, 0.82));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(120, 175, 255, 0.18);
     border-radius: 30px; 
     padding: 6px 6px 6px 20px;
     align-items: center;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 10px 30px rgba(4, 6, 18, 0.6), inset 0 0 16px rgba(140, 100, 255, 0.04);
     transition: all 0.4s ease;
 }
 
 .ai-input-wrapper:focus-within {
-    border-color: rgba(0, 242, 254, 0.5);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(0, 242, 254, 0.12);
+    border-color: rgba(145, 140, 255, 0.55);
+    box-shadow: 0 10px 30px rgba(4, 6, 18, 0.65), 0 0 24px rgba(110, 145, 255, 0.18);
 }
 
 .ai-terminal-input {
@@ -1892,9 +1892,9 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: linear-gradient(135deg, rgba(0, 242, 254, 0.2), rgba(6, 9, 10, 0.8));
-    border: 1px solid rgba(0, 242, 254, 0.3);
-    color: #00f2fe;
+    background: linear-gradient(135deg, rgba(0, 242, 254, 0.22), rgba(150, 95, 255, 0.25));
+    border: 1px solid rgba(145, 175, 255, 0.35);
+    color: #d8f4ff;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -1903,8 +1903,9 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 }
 
 .ai-send-btn:hover:not(:disabled) {
-    background: rgba(0, 242, 254, 0.25);
-    box-shadow: 0 0 15px rgba(0, 242, 254, 0.4);
+    background: linear-gradient(135deg, rgba(0, 242, 254, 0.35), rgba(165, 105, 255, 0.4));
+    border-color: rgba(200, 225, 255, 0.75);
+    box-shadow: 0 0 18px rgba(135, 130, 255, 0.45);
     color: #ffffff;
 }
 
@@ -2029,18 +2030,13 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     height: 76px;
     border-radius: 50%;
     pointer-events: none;
-    
-    /* Четкая неоновая нить в покое */
-    border: 1px solid rgba(0, 242, 254, 0.25);
-    background: conic-gradient(from var(--photon-angle), transparent 80%, #ffffff 92%, #00f2fe 96%, transparent 100%);
-    
+    border: 1px solid rgba(125, 180, 255, 0.24);
+    background: conic-gradient(from var(--photon-angle), transparent 76%, #e6d8ff 90%, #00f2fe 96%, transparent 100%);
     -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: destination-out;
     mask-composite: exclude;
     padding: 1px; 
-    box-shadow: 0 0 10px rgba(0, 242, 254, 0.15);
-    
-    /* Плавный переход для РАЗЛЕТА (width/height) и для ПОВОРОТА ОСЕЙ (transform) */
+    box-shadow: 0 0 12px rgba(115, 145, 255, 0.16);
     transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
                 height 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
                 transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), 
@@ -2060,14 +2056,14 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%); 
-    color: rgba(255, 255, 255, 0.9); 
+    color: rgba(235, 245, 255, 0.9); 
     font-size: 8.5px;
     font-weight: 700;
     letter-spacing: 1.5px;
     text-align: center;
     text-transform: uppercase;
     white-space: nowrap;
-    text-shadow: 0 0 4px rgba(0, 242, 254, 0.5), 0 0 8px rgba(0, 242, 254, 0.2);
+    text-shadow: 0 0 6px rgba(110, 195, 255, 0.45), 0 0 12px rgba(155, 105, 255, 0.25);
     z-index: 3;
     transition: color 0.3s ease, text-shadow 0.3s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -2092,21 +2088,15 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 .genre-bubble:hover .genre-glass::after,
 .genre-bubble:hover .hud-ring-1,
 .genre-bubble:hover .hud-ring-2 {
-    /* Кольца хлестко разлетаются вширь */
     width: 136px;
     height: 136px;
-    border-color: rgba(0, 242, 254, 0.45);
-    
-    /* ВЕРНУЛИ: Те самые сочные Sci-Fi фотоны с красивыми неоновыми хвостами */
-    background: conic-gradient(from var(--photon-angle), transparent 50%, #ffffff 85%, #00f2fe 95%, transparent 100%);
-    
-    /* Возвращаем маску, чтобы линии оставались утонченными нитями */
+    border-color: rgba(155, 165, 255, 0.45);
+    background: conic-gradient(from var(--photon-angle), transparent 48%, #ffffff 82%, #b589ff 91%, #00f2fe 97%, transparent 100%);
     -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: destination-out;
     mask-composite: exclude;
     padding: 1px; 
-    
-    box-shadow: 0 0 25px rgba(0, 242, 254, 0.55);
+    box-shadow: 0 0 24px rgba(130, 140, 255, 0.45);
 }
 
 /* Изменяем наклоны каждой нити в 3D (Эффект гироскопа) + Разгоняем фотоны */
@@ -2119,7 +2109,12 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 .genre-bubble:hover .genre-text {
     color: #ffffff;
     transform: translate(-50%, -50%) scale(1.15); 
-    text-shadow: 0 0 12px #00f2fe, 0 0 25px rgba(0, 242, 254, 0.8);
+    text-shadow: 0 0 12px #8ce8ff, 0 0 24px rgba(165, 110, 255, 0.8);
+}
+
+.genre-bubble:hover .genre-pulse-glow {
+    background: radial-gradient(circle at center, rgba(110, 175, 255, 0.28) 0%, rgba(165, 100, 255, 0.14) 50%, transparent 75%);
+    filter: blur(11px) brightness(1.15);
 }
 
 /* ============================================================
@@ -2155,13 +2150,6 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
                 filter 0.4s ease;
 }
 
-.genre-bubble:hover .genre-pulse-glow {
-    background: radial-gradient(circle at center, rgba(0, 242, 254, 0.35) 0%, rgba(255, 235, 160, 0.1) 48%, transparent 75%);
-    filter: blur(10px) brightness(1.2);
-    animation: liquidEnergy 4s ease-in-out infinite alternate,
-               deepGlowPulse 2.5s ease-in-out infinite alternate;
-}
-
 
 .ambient-bg-canvas {
     position: absolute;
@@ -2188,11 +2176,6 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     right: -10%;
     background: radial-gradient(circle, rgba(145, 85, 255, 0.14) 0%, rgba(0, 180, 230, 0.04) 55%, transparent 75%);
     animation: nebulaFloat2 32s ease-in-out infinite alternate;
-}
-
-.dust-cyan {
-    background: #80f8ff;
-    box-shadow: 0 0 8px rgba(0, 242, 254, 0.6);
 }
 
 .dust-violet {
@@ -2229,12 +2212,6 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 @keyframes nebulaFloat2 {
     0%   { transform: translate3d(0, 0, 0) scale(1.05); }
     100% { transform: translate3d(-9vw, -7vh, 0) scale(0.95); }
-}
-
-.ai-room-page:has(.is-thinking) .line-assistant {
-    stroke: rgba(0, 242, 254, 0.9);
-    filter: drop-shadow(0 0 8px #00f2fe);
-    animation: laserPulseFast 0.6s linear infinite;
 }
 
 
@@ -2363,30 +2340,30 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 .genre-selected .genre-glass::after,
 .genre-selected .hud-ring-1,
 .genre-selected .hud-ring-2 {
-    border-color: #00f2fe !important;
-    /* Создаем плотный, многослойный неоновый взрыв энергии вокруг кольца */
-    box-shadow: 0 0 15px #00f2fe, 
-                0 0 30px rgba(0, 242, 254, 0.8), 
-                inset 0 0 15px rgba(0, 242, 254, 0.6) !important;
-    filter: brightness(1.3);
+    border-color: #9ed8ff !important;
+    box-shadow: 0 0 14px rgba(0, 242, 254, 0.75), 
+                0 0 28px rgba(160, 105, 255, 0.65), 
+                inset 0 0 14px rgba(120, 180, 255, 0.5) !important;
+    filter: brightness(1.25);
 }
 
-/* Делаем текст выбранного жанра максимально ярким и читаемым */
 .genre-selected .genre-text {
     color: #ffffff !important;
-    font-weight: 800; /* Делаем шрифт чуть жирнее для акцента */
-    /* Эффект каления текста */
-    text-shadow: 0 0 8px #00f2fe, 
-                 0 0 18px #00f2fe, 
-                 0 0 35px rgba(0, 242, 254, 0.9) !important;
+    font-weight: 800;
+    text-shadow: 0 0 8px #8beeff, 
+                 0 0 18px rgba(165, 110, 255, 0.9) !important;
 }
 
-/* ДОБАВЛЯЕМ: Активируем фоновую плазменную ауру для выбранного элемента, 
-   чтобы он мягко подсвечивал пространство под собой */
 .genre-selected .genre-pulse-glow {
-    background: radial-gradient(circle at center, rgba(0, 242, 254, 0.5) 0%, rgba(0, 242, 254, 0.15) 50%, transparent 75%) !important;
-    filter: blur(12px) brightness(1.4);
+    background: radial-gradient(circle at center, rgba(100, 190, 255, 0.42) 0%, rgba(160, 100, 255, 0.2) 52%, transparent 75%) !important;
+    filter: blur(12px) brightness(1.3);
     opacity: 1 !important;
+}
+
+.quantum-net-line {
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 3px rgba(110, 210, 255, 0.8)) drop-shadow(0 0 8px rgba(160, 105, 255, 0.45));
+    opacity: 0.9;
 }
 
 /* ДОБАВЛЯЕМ: Слегка увеличиваем выбранную сферу в покое, чтобы визуально выделить её масштаб */
@@ -2408,15 +2385,6 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     inset: 0;
     pointer-events: none;
     z-index: 3;
-}
-
-.quantum-net-line {
-    stroke-linecap: round;
-    /* Убрали все CSS-анимации, stroke-dashoffset и свойства штрихов */
-    
-    /* Мягкое неоновое каление вдоль всей линии */
-    filter: drop-shadow(0 0 3px #00f2fe) drop-shadow(0 0 7px rgba(0, 242, 254, 0.4));
-    opacity: 0.9;
 }
 
 
