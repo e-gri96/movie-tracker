@@ -200,24 +200,25 @@ defineExpose({ addMovie });
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: rgba(6, 9, 10, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1.5px solid rgba(0, 242, 254, 0.2);
+  background: linear-gradient(135deg, rgba(12, 18, 34, 0.85), rgba(20, 14, 38, 0.88));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(135, 175, 255, 0.28);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(240, 252, 253, 0.85);
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  color: rgba(235, 246, 255, 0.9);
+  box-shadow: 0 8px 26px rgba(4, 6, 18, 0.55), inset 0 0 14px rgba(145, 105, 255, 0.12);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
   animation: movieListSoftBreath 8s cubic-bezier(0.25, 1, 0.5, 1) infinite alternate;
 }
 
 .movie-list-trigger:hover {
   transform: translateY(-2px) scale(1.04);
-  border-color: rgba(240, 252, 253, 0.6);
-  box-shadow: 0 0 35px rgba(0, 242, 254, 0.3), inset 0 0 15px rgba(255, 255, 255, 0.08);
-  background: rgba(6, 9, 10, 0.9);
+  border-color: rgba(175, 155, 255, 0.68);
+  box-shadow: 0 0 32px rgba(125, 145, 255, 0.35), inset 0 0 16px rgba(0, 242, 254, 0.14);
+  background: linear-gradient(135deg, rgba(16, 26, 48, 0.92), rgba(28, 18, 52, 0.92));
 }
 
 .movie-list-trigger:active {
@@ -255,13 +256,13 @@ defineExpose({ addMovie });
   max-height: min(460px, 68vh);
   display: flex;
   flex-direction: column;
-  background: rgba(12, 16, 20, 0.46);
-  border: 1px solid rgba(0, 242, 254, 0.08);
-  border-radius: 16px;
-  box-shadow: none;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: #edf9ff;
+  background: linear-gradient(145deg, rgba(11, 17, 34, 0.76), rgba(18, 13, 34, 0.84));
+  border: 1px solid rgba(135, 175, 255, 0.18);
+  border-radius: 18px;
+  box-shadow: 0 20px 45px rgba(4, 6, 18, 0.65), inset 0 0 24px rgba(140, 105, 255, 0.06);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #edf6ff;
   overflow: hidden;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
@@ -272,21 +273,9 @@ defineExpose({ addMovie });
   justify-content: space-between;
   gap: 16px;
   padding: 14px 16px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(140, 170, 255, 0.1);
   background: transparent;
   flex-shrink: 0;
-}
-
-.movie-list-panel__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 242, 254, 0.35) transparent;
 }
 
 .movie-list-panel__list::-webkit-scrollbar {
@@ -298,7 +287,7 @@ defineExpose({ addMovie });
 }
 
 .movie-list-panel__list::-webkit-scrollbar-thumb {
-  background: rgba(0, 242, 254, 0.3);
+  background: linear-gradient(180deg, rgba(0, 242, 254, 0.45), rgba(165, 105, 255, 0.45));
   border-radius: 999px;
 }
 
@@ -310,8 +299,20 @@ defineExpose({ addMovie });
   margin: 0 0 4px;
   font-size: 9px;
   letter-spacing: 0.14em;
-  color: rgba(0, 242, 254, 0.68);
+  color: #a996ff;
   text-transform: uppercase;
+}
+
+.movie-list-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(145, 135, 255, 0.4) transparent;
 }
 
 .movie-list-panel__header h3 {
@@ -353,8 +354,30 @@ defineExpose({ addMovie });
   gap: 12px;
   align-items: center;
   padding: 10px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(140, 170, 255, 0.07);
   background: transparent;
+  transition: background 0.2s ease;
+}
+
+.movie-list-panel__item:hover {
+  background: rgba(135, 155, 255, 0.06);
+}
+
+.movie-list-panel__year {
+  color: #96e6ff;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+@keyframes movieListSoftBreath {
+  0% {
+    box-shadow: 0 6px 22px rgba(4, 6, 18, 0.5), 0 0 18px rgba(0, 242, 254, 0.08);
+    border-color: rgba(120, 180, 255, 0.22);
+  }
+  100% {
+    box-shadow: 0 8px 28px rgba(4, 6, 18, 0.6), 0 0 28px rgba(155, 100, 255, 0.2);
+    border-color: rgba(170, 135, 255, 0.45);
+  }
 }
 
 .movie-list-panel__poster {
@@ -384,12 +407,6 @@ defineExpose({ addMovie });
   line-height: 1.3;
   overflow-wrap: anywhere;
   color: rgba(237, 248, 255, 0.96);
-}
-
-.movie-list-panel__year {
-  color: rgba(0, 242, 254, 0.7);
-  font-size: 0.74rem;
-  white-space: nowrap;
 }
 
 .movie-list-panel__genres,
