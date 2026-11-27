@@ -1,5 +1,11 @@
 import { api } from './client';
 
+export interface WatchHistoryPayload {
+  movies_id: number;
+  users_id: number;
+  status?: string;
+}
+
 export interface UserMovie {
   poster?: string | null;
   title: string;
@@ -24,4 +30,9 @@ export const moviesApi = {
     genres_name?: string | string[] | null;
     genres?: string[] | null;
   }) => api.post<{ message: string; inserted: boolean; movies_id: number }>('/movies', payload),
+  addToWatchHistory: (payload: WatchHistoryPayload) =>
+    api.post<{ message: string; watch_history_id: number; inserted: boolean }>(
+      '/movies/watch-history',
+      payload,
+    ),
 };

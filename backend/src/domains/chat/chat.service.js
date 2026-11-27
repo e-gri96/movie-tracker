@@ -19,23 +19,87 @@ const extractRequestedGenres = (requestText) => {
   }
 
   const keywordMap = [
-    { keywords: ['мистика', 'мистический', 'ужас'], genre: 'мистика' },
-    { keywords: ['семейный', 'семья', 'детский'], genre: 'семейный' },
-    { keywords: ['военный', 'война'], genre: 'военный' },
-    { keywords: ['триллер'], genre: 'триллер' },
-    { keywords: ['драма'], genre: 'драма' },
-    { keywords: ['комедия'], genre: 'комедия' },
-    { keywords: ['приключения', 'приключенческий'], genre: 'приключения' },
+    { keywords: ['мистик', 'ужас', 'страшн', 'побоят'], genre: 'ужасы' },
+    { keywords: ['семейн', 'семь', 'детск'], genre: 'семейный' },
+    { keywords: ['военн', 'войн'], genre: 'военный' },
+    { keywords: ['триллер', 'напряжен'], genre: 'триллер' },
+    { keywords: ['драм', 'поплака', 'грустн', 'слез', 'тяжел'], genre: 'драма' },
+    { keywords: ['мелодрам', 'любов', 'романтик'], genre: 'мелодрама' },
+    { keywords: ['комеди', 'посмеят', 'весел', 'ржат', 'юмор'], genre: 'комедия' },
+    { keywords: ['приключен'], genre: 'приключения' },
+    { keywords: ['фантастик', 'космос', 'будущ'], genre: 'фантастика' },
+    { keywords: ['боевик', 'экшн', 'перестрел'], genre: 'боевик' },
+    { keywords: ['детектив', 'расследован'], genre: 'детектив' },
+    { keywords: ['криминал', 'мафи', 'гангстер'], genre: 'криминал' },
+    { keywords: ['вестерн', 'ковбо'], genre: 'вестерн' },
   ];
 
+  const lowerText = String(requestText || '').toLowerCase();
   for (const item of keywordMap) {
-    const found = item.keywords.find((keyword) => String(requestText || '').toLowerCase().includes(keyword.toLowerCase()));
+    const found = item.keywords.find((keyword) => lowerText.includes(keyword));
     if (found) {
       fallbackGenres.push(item.genre);
     }
   }
 
   return [...new Set(fallbackGenres.map((genre) => genre.toLowerCase()))].slice(0, 3);
+};
+
+const parseAiMoviePayload = (responseText, requestText) => {
+  const fallbackGenres = extractRequestedGenres(requestText);
+
+  if (!responseText || typeof responseText !== 'string') {
+    return { answer: '', movies: [], genres: fallbackGenres };
+  }
+
+  const cleanedResponse = responseText.trim();
+  if (!cleanedResponse) {
+    return { answer: '', movies: [], genres: fallbackGenres };
+  }
+
+  const rawJson = cleanedResponse.match(/```(?:json)?\s*([\s\(\S\)]*?)\s*```/i)?.[1] || cleanedResponse;
+
+  try {
+    const parsed = JSON.parse(rawJson);
+
+    if (Array.isArray(parsed)) {
+      return {
+        answer: 'Вот подборка фильмов по твоему запросу.',
+        movies: parsed,
+        genres: fallbackGenres.length ? fallbackGenres : extractCommonGenresFromMovies(parsed),
+      };
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      const alternativeMovies = Array.isArray(parsed.recommendations)
+        ? parsed.recommendations
+        : Array.isArray(parsed.movies)
+          ? parsed.movies
+          : [];
+
+      const requestedGenres = Array.isArray(parsed.requested_genres) && parsed.requested_genres.length > 0
+        ? [...new Set(parsed.requested_genres.map((g) => String(g).trim().toLowerCase()).filter(Boolean))]
+        : fallbackGenres.length > 0
+          ? fallbackGenres
+          : extractCommonGenresFromMovies(alternativeMovies);
+
+      return {
+        answer: typeof parsed.answer === 'string' ? parsed.answer : cleanedResponse,
+        movies: alternativeMovies,
+        genres: requestedGenres,
+      };
+    }
+  } catch {
+    // noop: fallback to plain text extraction if model ignored JSON format.
+  }
+
+  const plainTextMovies = parsePlainTextMovieRecommendations(cleanedResponse, requestText);
+
+  return {
+    answer: cleanedResponse,
+    movies: plainTextMovies,
+    genres: fallbackGenres.length ? fallbackGenres : extractCommonGenresFromMovies(plainTextMovies),
+  };
 };
 
 const parsePlainTextMovieRecommendations = (responseText, requestText) => {
@@ -75,54 +139,6 @@ const parsePlainTextMovieRecommendations = (responseText, requestText) => {
   return uniqueMovies;
 };
 
-const parseAiMoviePayload = (responseText, requestText) => {
-  if (!responseText || typeof responseText !== 'string') {
-    return { answer: '', movies: [] };
-  }
-
-  const cleanedResponse = responseText.trim();
-
-  if (!cleanedResponse) {
-    return { answer: '', movies: [] };
-  }
-
-  const rawJson = cleanedResponse.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1] || cleanedResponse;
-
-  try {
-    const parsed = JSON.parse(rawJson);
-
-    if (Array.isArray(parsed)) {
-      return { answer: 'Вот подборка фильмов по твоему запросу.', movies: parsed };
-    }
-
-    if (parsed && typeof parsed === 'object') {
-      const alternativeMovies = Array.isArray(parsed.recommendations)
-        ? parsed.recommendations
-        : Array.isArray(parsed.movies)
-          ? parsed.movies
-          : [];
-
-      return {
-        answer: typeof parsed.answer === 'string' ? parsed.answer : cleanedResponse,
-        movies: alternativeMovies,
-      };
-    }
-  } catch {
-    // noop: fallback to plain text extraction if model ignored JSON format.
-  }
-
-  const plainTextMovies = parsePlainTextMovieRecommendations(cleanedResponse, requestText);
-
-  if (plainTextMovies.length) {
-    return {
-      answer: cleanedResponse,
-      movies: plainTextMovies,
-    };
-  }
-
-  return { answer: cleanedResponse, movies: [] };
-};
-
 export const createChatSessionService = async ({ userId, title }) => {
   const sql = `
     INSERT INTO chat_sessions (user_id, title)
@@ -135,24 +151,40 @@ export const createChatSessionService = async ({ userId, title }) => {
   return rows[0];
 };
 
-export const saveChatMessageService = async ({ sessionId, role, content, genreIds }) => {
+export const saveChatMessageService = async ({ sessionId, role, content, genreIds, movies }) => {
   const sql = `
-    INSERT INTO chat_messages (session_id, role, content, meta_genres)
-    VALUES ($1, $2, $3, $4)
-    RETURNING chat_messages_id, role, content, meta_genres, created_at;
+    INSERT INTO chat_messages (session_id, role, content, meta_genres, meta_movies)
+    VALUES ($1, $2, $3, $4, $5)
+    RETURNING chat_messages_id, role, content, meta_genres, meta_movies, created_at;
   `;
 
-  const cleanGenreIds = Array.isArray(genreIds)
-    ? genreIds.map(id => Number(id)).filter(id => !Number.isNaN(id))
-    : [];
+  let cleanGenreIds = Array.isArray(genreIds) && genreIds.length > 0
+    ? genreIds.map(g => String(g).trim().toLowerCase()).filter(Boolean)
+    : null;
 
-  const { rows } = await pool.query(sql, [String(sessionId).trim(), role, content, cleanGenreIds]);
+  // Если это сообщение пользователя и жанры не пришли со сфер — пробуем вытащить их из текста сообщения
+  if (role === 'user' && (!cleanGenreIds || cleanGenreIds.length === 0)) {
+    const extracted = extractRequestedGenres(content);
+    if (extracted.length > 0) {
+      cleanGenreIds = extracted;
+    }
+  }
+
+  const cleanMovies = Array.isArray(movies) && movies.length > 0
+    ? JSON.stringify(movies)
+    : null;
+
+  const values = [String(sessionId).trim(), role, content, cleanGenreIds, cleanMovies]
+
+  const { rows } = await pool.query(sql, values);
   return rows[0];
 };
 
 export const getChatHistoryService = async ({ sessionId }) => {
   const sql = `
-    SELECT role, content, meta_genres as "metaGenres"
+    SELECT role, content,
+           meta_genres as "metaGenres",
+           meta_movies as "metaMovies"
     FROM chat_messages
     WHERE session_id = $1
     ORDER BY created_at DESC
@@ -163,7 +195,7 @@ export const getChatHistoryService = async ({ sessionId }) => {
   return rows && rows.length > 0 ? [...rows].reverse() : [];
 };
 
-export const processChatRequest = async ({ message, history = [], userName, res }) => {
+export const processChatRequest = async ({ message, history = [], userName, sessionId, res }) => {
   if (!message) {
     const error = new Error('Сообщение обязательно');
     error.statusCode = 400;
@@ -182,18 +214,22 @@ export const processChatRequest = async ({ message, history = [], userName, res 
     Структура JSON:
     {
       "answer": "короткий текст ответа пользователю",
+      "requested_genres": ["нормализованный жанр 1", "жанр 2"],
       "movies": [
         {
           "title_ru": "русское название фильма",
           "title": "русское название фильма",
           "year": 2021,
           "genres": ["жанр 1", "жанр 2"],
-          "link": "https://...",
-          "poster": "https://...",
+          "link": "",
+          "poster": "",
           "comment": "краткое пояснение, почему этот фильм подходит"
         }
       ]
     }
+    В поле "requested_genres" укажи ТОЛЬКО те жанры (в нижнем регистре, в именительном падеже), которые пользователь явно или неявно запросил в своем сообщении. 
+    ВАЖНО: каждый фильм, который ты упоминаешь в поле "answer", ОБЯЗАТЕЛЬНО должен присутствовать отдельным объектом в массиве "movies". Не пиши названия фильмов только в тексте "answer" без дублирования их в "movies". Возвращай от 3 до 5 фильмов.
+    Если запрос не про подбор по жанрам — верни пустой массив []
     Если фильм не найден или рекомендация не является фильмом — возвращай только answer без movies.
     Если спрашивает о себе — будь вежливым, добрым и помни его имя.`;
 
@@ -212,14 +248,76 @@ export const processChatRequest = async ({ message, history = [], userName, res 
     res.write(`data: ${JSON.stringify({ type: 'thinking', chunk: reasoningChunk })}\n\n`);
   });
 
-  const aiPayload = parseAiMoviePayload(result.content, message);
-  const savedMovies = aiPayload.movies.length > 0 ? await saveAiMovieRecommendationsService(aiPayload.movies) : { added: [], skipped: [] };
+  // 1. Если модель вернула пустоту — отдаем заглушку и сразу выходим
+  if (!result.content || !result.content.trim()) {
+    res.write(`data: ${JSON.stringify({
+      type: 'content',
+      fullText: 'Я слишком глубоко задумался над этой подборкой и потерял мысль. Попробуй уточнить запрос или выбрать меньше жанров!',
+      savedMovies: [],
+      user: userName,
+    })}\n\n`);
+    res.end();
+    return;
+  }
 
+  // 2. Парсим JSON от нейросети
+  const aiPayload = parseAiMoviePayload(result.content, message);
+
+  // 3. Обновляем meta_genres у сообщения пользователя в БД
+  if (sessionId && aiPayload.genres?.length > 0) {
+    await pool.query(
+      `UPDATE chat_messages
+       SET meta_genres = $1
+       WHERE chat_messages_id = (
+         SELECT chat_messages_id
+         FROM chat_messages
+         WHERE session_id = $2 AND role = 'user'
+         ORDER BY created_at DESC
+         LIMIT 1
+       )`,
+      [aiPayload.genres, String(sessionId).trim()]
+    ).catch((err) => console.error('Ошибка обновления meta_genres:', err));
+  }
+
+  // 4. Сохраняем фильмы в библиотеку
+  const savedMovies = aiPayload.movies.length > 0
+    ? await saveAiMovieRecommendationsService(aiPayload.movies)
+    : { added: [], skipped: [] };
+
+  // 5. Когда всё готово и посчитано — отправляем финальный ответ на фронт и закрываем стрим
   res.write(`data: ${JSON.stringify({
     type: 'content',
     fullText: aiPayload.answer || result.content,
-    savedMovies: savedMovies.added,
+    savedMovies: [...savedMovies.added, ...savedMovies.skipped],
     user: userName,
   })}\n\n`);
   res.end();
+};
+
+const extractCommonGenresFromMovies = (movies) => {
+  if (!Array.isArray(movies) || movies.length === 0) return [];
+
+  const counts = new Map();
+
+  for (const movie of movies) {
+    if (!Array.isArray(movie.genres)) continue;
+    // Убираем дубли внутри одного фильма
+    const uniqueMovieGenres = [...new Set(movie.genres.map((g) => String(g).trim().toLowerCase()).filter(Boolean))];
+
+    for (const genre of uniqueMovieGenres) {
+      counts.set(genre, (counts.get(genre) || 0) + 1);
+    }
+  }
+
+  // Если фильм один — берем до 2 главных жанров
+  if (movies.length === 1) {
+    return [...counts.keys()].slice(0, 2);
+  }
+
+  // Если фильмов несколько — берем только те жанры, которые есть минимум у половины фильмов
+  const threshold = Math.ceil(movies.length / 2);
+  return [...counts.entries()]
+    .filter(([, count]) => count >= threshold)
+    .sort((a, b) => b[1] - a[1])
+    .map(([genre]) => genre);
 };

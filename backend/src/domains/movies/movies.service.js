@@ -232,7 +232,6 @@ export const saveAiMovieRecommendationsService = async (movies = []) => {
     const normalizedMovie = normalizeMoviePayload(movie);
 
     if (!normalizedMovie.title) {
-      skipped.push(movie);
       continue;
     }
 
@@ -250,12 +249,14 @@ export const saveAiMovieRecommendationsService = async (movies = []) => {
 
     if (result.inserted) {
       saved.push({
+        movies_id: result.movies_id,
         title: normalizedMovie.title,
         year: payload.year,
         genres: normalizedMovie.genres,
       });
     } else {
       skipped.push({
+        movies_id: result.movies_id,
         title: normalizedMovie.title,
         year: payload.year,
         reason: 'already_exists',
@@ -285,4 +286,66 @@ export const updateStatusService = async ({ movies_id, users_id, status }) => {
 
   await pool.query(sql, [status, movies_id, users_id]);
   return { message: 'Статус обновлён' };
+};
+
+const WATCH_STATUSES = ['planned', 'watching', 'watched', 'abandoned'];
+const DEFAULT_WATCH_STATUS = 'planned';
+
+export const addWatchHistoryService = async ({
+  movies_id,
+  users_id,
+  status = DEFAULT_WATCH_STATUS,
+  started_at = null,
+  finished_at = null,
+}) => {
+  const normalizedMovieId = Number(movies_id);
+  const normalizedUserId = Number(users_id);
+
+  if (!normalizedMovieId || !normalizedUserId) {
+    throw new Error('movies_id и users_id обязательны для watch_history');
+  }
+
+  const normalizedStatus = String(status || '').trim() || DEFAULT_WATCH_STATUS;
+  if (!WATCH_STATUSES.includes(normalizedStatus)) {
+    throw new Error(
+      `Недопустимый status: "${normalizedStatus}". Разрешено: ${WATCH_STATUSES.join(', ')}`
+    );
+  }
+
+  const existing = await pool.query(
+    `SELECT watch_history_id
+       FROM public.watch_history
+      WHERE movies_id = $1 AND users_id = $2
+      LIMIT 1`,
+    [normalizedMovieId, normalizedUserId],
+  );
+
+  if (existing.rows.length > 0) {
+    return {
+      message: 'Запись уже существует',
+      watch_history_id: existing.rows[0].watch_history_id,
+      inserted: false,
+    };
+  }
+
+  const sql = `
+    INSERT INTO public.watch_history
+      (movies_id, users_id, status, started_at, finished_at, created_at, updated_at)
+    VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+    RETURNING watch_history_id
+  `;
+
+  const { rows } = await pool.query(sql, [
+    normalizedMovieId,
+    normalizedUserId,
+    normalizedStatus,
+    started_at || null,
+    finished_at || null,
+  ]);
+
+  return {
+    message: 'Запись добавлена в watch_history',
+    watch_history_id: rows[0].watch_history_id,
+    inserted: true,
+  };
 };

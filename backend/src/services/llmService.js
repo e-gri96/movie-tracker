@@ -26,7 +26,7 @@ export const getLLMResponse = async (messages, model = 'deepseek-ai/DeepSeek-V4-
             model: model,
             messages: messages,
             temperature: 0.5,
-            max_tokens: 1025,
+            max_tokens: 4096,
             stream: true, // Потоковая передача активна
         });
 
@@ -43,16 +43,16 @@ export const getLLMResponse = async (messages, model = 'deepseek-ai/DeepSeek-V4-
 
             if (reasoning) {
                 thinkingProcess += reasoning;
-                
+
                 // Если фронтенд/контроллер передал функцию для перехвата мыслей, отдаем чанк туда
                 if (typeof onThinking === 'function') {
                     onThinking(reasoning);
                 }
-                
+
                 // Для отладки в терминале бэкенда (мысли выводятся синим цветом)
-                process.stdout.write(`\x1b[36m${reasoning}\x1b[0m`); 
+                process.stdout.write(`\x1b[36m${reasoning}\x1b[0m`);
             }
-            
+
             if (content) {
                 // Если мысли закончились и пошел основной текст — переводим строку в консоли
                 if (thinkingProcess && fullResponse === '') {
@@ -64,7 +64,7 @@ export const getLLMResponse = async (messages, model = 'deepseek-ai/DeepSeek-V4-
         }
 
         console.log('\n--- [Stream Finished Successfully] ---');
-        
+
         // Возвращаем объект, содержащий и чистый ответ, и весь лог размышлений
         return {
             content: fullResponse,
@@ -73,10 +73,10 @@ export const getLLMResponse = async (messages, model = 'deepseek-ai/DeepSeek-V4-
 
     } catch (error) {
         console.error('\n--- [LLM Response Error] ---');
-        const serverError = error.status 
-            ? `Status: ${error.status} - ${error.message}` 
+        const serverError = error.status
+            ? `Status: ${error.status} - ${error.message}`
             : (error.response?.data?.error?.message || error.response?.data || error.message);
-            
+
         console.error('DeepSeek Cloud.ru Integration Error:', serverError);
         throw new Error(`AI_SERVER_ERROR: ${typeof serverError === 'object' ? JSON.stringify(serverError) : serverError}`);
     }
