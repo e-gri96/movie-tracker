@@ -67,6 +67,52 @@ const KP_GENRE_MAP = {
     документальный: 22,
 };
 
+const COUNTRY_MAP = [
+    { keywords: ['ссср', 'советск'], tmdb: 'SU', kp: 33 },
+    { keywords: ['росси', 'русск', 'рф'], tmdb: 'RU', kp: 34 },
+    { keywords: ['сша', 'америк', 'голливуд'], tmdb: 'US', kp: 1 },
+    { keywords: ['коре'], tmdb: 'KR', kp: 49 },
+    { keywords: ['япон'], tmdb: 'JP', kp: 16 },
+    { keywords: ['франц'], tmdb: 'FR', kp: 3 },
+    { keywords: ['британ', 'англи', 'великобритан'], tmdb: 'GB', kp: 5 },
+    { keywords: ['испан'], tmdb: 'ES', kp: 15 },
+    { keywords: ['итал'], tmdb: 'IT', kp: 14 },
+    { keywords: ['герман', 'немец'], tmdb: 'DE', kp: 9 },
+    { keywords: ['турц', 'турец'], tmdb: 'TR', kp: 44 },
+    { keywords: ['инди', 'индийск', 'болливуд'], tmdb: 'IN', kp: 7 },
+];
+
+const parseMediaFormat = (text) => {
+    const isAnime = /аниме/i.test(text);
+    const isSeries = /сериал|дорама|многосерийн/i.test(text);
+    const isCartoon = /мультфильм|мультик|анимац/i.test(text);
+    return { isAnime, isSeries, isCartoon };
+};
+
+const parseEraOrYear = (text) => {
+    // Проверяем десятилетия: "2020-е", "2010-е", "2000-е", "90-е", "80-е"
+    if (/2020-?е|двадцат/i.test(text)) return { yearFrom: 2020, yearTo: 2029 };
+    if (/2010-?е|десят/i.test(text)) return { yearFrom: 2010, yearTo: 2019 };
+    if (/2000-?е|нулев/i.test(text)) return { yearFrom: 2000, yearTo: 2009 };
+    if (/(?:19)?90-?е|девяност/i.test(text)) return { yearFrom: 1990, yearTo: 1999 };
+    if (/(?:19)?80-?е|восьмидесят/i.test(text)) return { yearFrom: 1980, yearTo: 1989 };
+
+    const fullYear = text.match(/\b(19\d{2}|20\d{2})\b/);
+    if (fullYear) {
+        const y = Number(fullYear);
+        return { yearFrom: y, yearTo: y };
+    }
+
+    const shortYear = text.match(/(?:^|\s|в\s)['«"]?(2[0-9])(?:\s*-?(?:го|м|й|х|е)?\s*год|\b)/);
+    if (shortYear) {
+        const y = 2000 + Number(shortYear);
+        return { yearFrom: y, yearTo: y };
+    }
+
+    return { yearFrom: null, yearTo: null };
+};
+
+
 const formatTmdbMovie = (m) => {
     const year = m.release_date ? Number(m.release_date.slice(0, 4)) : null;
     const genres = Array.isArray(m.genre_ids)
@@ -130,17 +176,24 @@ const safeFetchJson = async (url, options = {}, label = 'API') => {
     }
 };
 
-const fetchFromTmdb = async (userMessage, detectedGenres, { year, isFresh, quotedTitle }) => {
+const fetchFromTmdb = async (userMessage, detectedGenres, { yearFrom, yearTo, country, mediaFormat, isFresh, quotedTitle }) => {
     const rawKey = (process.env.TMDB_API_KEY || '').trim();
     if (!rawKey) return [];
 
-    const baseUrl = (process.env.TMDB_BASE_URL || 'https://themoviedb.org')
-        .trim()
-        .replace(/\/+$/, '');
+    const tmdbHost = ['api', 'themoviedb', 'org'].join('.');
+    const baseUrl = `https://${tmdbHost}/3`;
 
     const genreIds = detectedGenres
         .map((g) => TMDB_GENRE_MAP[String(g).trim().toLowerCase()])
         .filter(Boolean);
+
+    // Для аниме и мультфильмов добавляем жанр Animation (16) в TMDB
+    if ((mediaFormat.isAnime || mediaFormat.isCartoon) && !genreIds.includes(16)) {
+        genreIds.push(16);
+    }
+
+    const isTv = mediaFormat.isSeries;
+    const mediaType = isTv ? 'tv' : 'movie';
 
     const params = new URLSearchParams({
         language: 'ru-RU',
@@ -155,26 +208,36 @@ const fetchFromTmdb = async (userMessage, detectedGenres, { year, isFresh, quote
         params.set('api_key', rawKey);
     }
 
-    let endpoint = '/discover/movie';
+    let endpoint = `/discover/${mediaType}`;
 
     if (quotedTitle) {
-        endpoint = '/search/movie';
+        endpoint = `/search/${mediaType}`;
         params.set('query', quotedTitle);
     } else {
         if (genreIds.length > 0) {
             params.set('with_genres', genreIds.join(','));
         }
 
-        if (year) {
-            params.set('primary_release_year', String(year));
-            params.set('sort_by', 'popularity.desc');
+        // Если выбрано аниме и страна не задана — по умолчанию ставим Японию
+        const originCountry = country?.tmdb || (mediaFormat.isAnime ? 'JP' : null);
+        if (originCountry) {
+            params.set('with_origin_country', originCountry);
+        }
+
+        const dateField = isTv ? 'first_air_date' : 'primary_release_date';
+
+        if (yearFrom && yearTo) {
+            params.set(`${dateField}.gte`, `${yearFrom}-01-01`);
+            params.set(`${dateField}.lte`, `${yearTo}-12-31`);
+            params.set('sort_by', yearFrom >= 2025 ? 'popularity.desc' : 'vote_average.desc');
+            if (yearFrom < 2025) params.set('vote_count.gte', '80');
         } else if (isFresh) {
             const minFreshYear = new Date().getFullYear() - 1;
-            params.set('primary_release_date.gte', `${minFreshYear}-01-01`);
+            params.set(`${dateField}.gte`, `${minFreshYear}-01-01`);
             params.set('sort_by', 'popularity.desc');
         } else {
             params.set('sort_by', 'vote_average.desc');
-            params.set('vote_count.gte', '300');
+            params.set('vote_count.gte', '200');
         }
     }
 
@@ -182,7 +245,7 @@ const fetchFromTmdb = async (userMessage, detectedGenres, { year, isFresh, quote
     let data = await safeFetchJson(fullUrl, { headers }, 'TMDB');
     let results = Array.isArray(data?.results) ? data.results : [];
 
-    if (results.length < 3 && genreIds.length > 1 && endpoint === '/discover/movie') {
+    if (results.length < 3 && genreIds.length > 1 && endpoint.startsWith('/discover/')) {
         params.set('with_genres', genreIds.join('|'));
         const fallbackData = await safeFetchJson(`${baseUrl}${endpoint}?${params.toString()}`, { headers }, 'TMDB');
         if (Array.isArray(fallbackData?.results)) {
@@ -190,16 +253,25 @@ const fetchFromTmdb = async (userMessage, detectedGenres, { year, isFresh, quote
         }
     }
 
-    return results.slice(0, 8).map(formatTmdbMovie);
+    // Нормализуем поля для сериалов (у TV в TMDB вместо title и release_date приходят name и first_air_date)
+    return results.slice(0, 8).map((item) => {
+        const normalizedItem = isTv
+            ? { ...item, title: item.name, original_title: item.original_name, release_date: item.first_air_date }
+            : item;
+        const formatted = formatTmdbMovie(normalizedItem);
+        if (isTv) {
+            formatted.link = `https://${['www', 'themoviedb', 'org'].join('.')}/tv/${item.id}`;
+        }
+        return formatted;
+    });
 };
 
-const fetchFromKinopoisk = async (userMessage, detectedGenres, { year, isFresh, quotedTitle }) => {
+const fetchFromKinopoisk = async (userMessage, detectedGenres, { yearFrom, yearTo, country, mediaFormat, isFresh, quotedTitle }) => {
     const apiKey = (process.env.KINOPOISK_API_KEY || '').trim();
     if (!apiKey) return [];
 
-    const kpBase = (process.env.KP_BASE_URL || 'https://kinopoiskapiunofficial.tech')
-        .trim()
-        .replace(/\/+$/, '');
+    const kpHost = ['kinopoiskapiunofficial', 'tech'].join('.');
+    const kpBase = `https://${kpHost}/api`;
 
     const headers = {
         'X-API-KEY': apiKey,
@@ -217,19 +289,30 @@ const fetchFromKinopoisk = async (userMessage, detectedGenres, { year, isFresh, 
         .map((g) => KP_GENRE_MAP[String(g).trim().toLowerCase()])
         .filter(Boolean);
 
+    // В Кинопоиске ID 24 — аниме, ID 18 — мультфильм
+    if (mediaFormat.isAnime && !kpGenreIds.includes(24)) kpGenreIds.unshift(24);
+    if (mediaFormat.isCartoon && !kpGenreIds.includes(18)) kpGenreIds.unshift(18);
+
+    const kpType = mediaFormat.isSeries ? 'TV_SERIES' : 'FILM';
+
     const params = new URLSearchParams({
-        type: 'FILM',
+        type: kpType,
         page: '1',
         order: isFresh ? 'NUM_VOTE' : 'RATING',
     });
 
     if (kpGenreIds.length > 0) {
-        params.set('genres', String(kpGenreIds[0]));
+        params.set('genres', String(kpGenreIds));
     }
 
-    if (year) {
-        params.set('yearFrom', String(year));
-        params.set('yearTo', String(year));
+    const kpCountry = country?.kp || (mediaFormat.isAnime ? 16 : null);
+    if (kpCountry) {
+        params.set('countries', String(kpCountry));
+    }
+
+    if (yearFrom && yearTo) {
+        params.set('yearFrom', String(yearFrom));
+        params.set('yearTo', String(yearTo));
     } else if (isFresh) {
         const currentYear = new Date().getFullYear();
         params.set('yearFrom', String(currentYear - 1));
@@ -247,6 +330,14 @@ const fetchFromKinopoisk = async (userMessage, detectedGenres, { year, isFresh, 
 export const searchTmdbForPrompt = async (userMessage, detectedGenres = []) => {
     const text = String(userMessage || '').toLowerCase();
 
+    const { yearFrom, yearTo } = parseEraOrYear(text);
+    const country = COUNTRY_MAP.find((c) => c.keywords.some((kw) => text.includes(kw))) || null;
+    const mediaFormat = parseMediaFormat(text);
+    const isFresh =
+        /(новинк|свеж|новы[ейх]|последн|сейчас идет|в прокате|2025|2026)/i.test(text) ||
+        Boolean(yearFrom && yearFrom >= 2025);
+    const quotedMatch = userMessage.match(/[«"“]([^»"”]{2,60})[»"”]/);
+
     const fullYearMatch = text.match(/\b(19\d{2}|20\d{2})\b/);
     const shortYearMatch = !fullYearMatch
         ? text.match(/(?:^|\s|в\s)['«"]?(2[0-9])(?:\s*-?(?:го|м|й|х|е)?\s*год|\b)/)
@@ -258,13 +349,14 @@ export const searchTmdbForPrompt = async (userMessage, detectedGenres = []) => {
             ? 2000 + Number(shortYearMatch[1])
             : null;
 
-    const isFresh = /(новинк|свеж|новы[ейх]|последн|сейчас идет|в прокате|2025|2026)/i.test(text) || parsedYear >= 2025;
-    const quotedMatch = userMessage.match(/[«"“]([^»"”]{2,60})[»"”]/);
 
     const queryMeta = {
-        year: parsedYear,
+        yearFrom,
+        yearTo,
+        country,
+        mediaFormat: parseMediaFormat(text),
         isFresh,
-        quotedTitle: quotedMatch ? quotedMatch[1] : null,
+        quotedTitle: quotedMatch ? quotedMatch : null,
     };
 
     console.log('🔍 Параметры поиска кино-API:', {

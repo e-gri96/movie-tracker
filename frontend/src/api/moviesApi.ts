@@ -35,4 +35,9 @@ export const moviesApi = {
       '/movies/watch-history',
       payload,
     ),
+  updateStatus: (payload: {
+    movies_id: number;
+    users_id: number;
+    status: string;
+  }) => api.put<{ message: string }>('/movies/watch-history', payload),
 };

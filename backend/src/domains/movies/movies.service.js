@@ -130,6 +130,7 @@ export const getAllMoviesService = async () => {
 export const getMoviesService = async ({ login }) => {
   const sql = `
     SELECT 
+      m.movies_id,
       m.poster,
       m.title,
       m.year,
@@ -150,6 +151,7 @@ export const getMoviesService = async ({ login }) => {
   const { rows } = await pool.query(sql, [login]);
   return rows;
 };
+
 
 export const addMoviesService = async ({ users_id, title, year, link, comment, poster, genres_name, genres }) => {
   const normalizedTitle = String(title || '').trim();
