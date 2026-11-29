@@ -1,4 +1,5 @@
 import pool from '../../db/database.js';
+import { resolveBestPosterAndLink } from '../../services/tmdbService.js';
 
 export const AI_LIBRARY_USER_ID = 3;
 
@@ -247,26 +248,54 @@ export const saveAiMovieRecommendationsService = async (movies = []) => {
       genres: normalizedMovie.genres,
     };
 
-    const result = await addMoviesService(payload);
+    for (const movie of movies) {
+      const normalizedMovie = normalizeMoviePayload(movie);
 
-    if (result.inserted) {
-      saved.push({
-        movies_id: result.movies_id,
+      if (!normalizedMovie.title) {
+        continue;
+      }
+
+      const targetYear = normalizedMovie.year || new Date().getFullYear();
+
+      // Приоритетно берём постер с Кинопоиска, а если там нет — из TMDB
+      const mediaMeta = await resolveBestPosterAndLink(
+        normalizedMovie.title,
+        targetYear,
+        normalizedMovie.poster,
+        normalizedMovie.link
+      );
+
+      const payload = {
+        users_id: AI_LIBRARY_USER_ID,
         title: normalizedMovie.title,
-        year: payload.year,
+        year: targetYear,
+        link: mediaMeta.link || normalizedMovie.link,
+        comment: normalizedMovie.comment,
+        poster: mediaMeta.poster || normalizedMovie.poster,
         genres: normalizedMovie.genres,
-      });
-    } else {
-      skipped.push({
-        movies_id: result.movies_id,
-        title: normalizedMovie.title,
-        year: payload.year,
-        reason: 'already_exists',
-      });
-    }
-  }
+      };
 
-  return { added: saved, skipped };
+      const result = await addMoviesService(payload);
+
+      if (result.inserted) {
+        saved.push({
+          movies_id: result.movies_id,
+          title: normalizedMovie.title,
+          year: payload.year,
+          genres: normalizedMovie.genres,
+        });
+      } else {
+        skipped.push({
+          movies_id: result.movies_id,
+          title: normalizedMovie.title,
+          year: payload.year,
+          reason: 'already_exists',
+        });
+      }
+    }
+
+    return { added: saved, skipped };
+  }
 };
 
 export const addRatingsService = async ({ movies_id, users_id, screenplay, directing, acting, atmosphere, sound, emotional_impact, comment }) => {
