@@ -1,6 +1,7 @@
 import { getLLMResponse } from '../../services/llmService.js';
 import pool from '../../db/database.js';
 import { saveAiMovieRecommendationsService } from '../movies/movies.service.js';
+import { searchTmdbForPrompt } from '../../services/tmdbService.js';
 
 const normalizeMovieTitle = (title) => String(title || '')
   .replace(/[*_~]/g, '')
@@ -202,6 +203,14 @@ export const processChatRequest = async ({ message, history = [], userName, sess
     throw error;
   }
 
+  const preDetectedGenres = extractRequestedGenres(message);
+  const tmdbCandidates = await searchTmdbForPrompt(message, preDetectedGenres);
+  console.log(`🎬 Найдено кандидатов (TMDB + КП): ${tmdbCandidates.length}`, tmdbCandidates.map(m => `${m.title} (${m.year}) [${m.source}]`))
+
+  const tmdbContextBlock = tmdbCandidates.length > 0
+    ? `\n\nАктуальные реальные фильмы из баз TMDB и Кинопоиск под этот запрос (используй их в первую очередь, сохраняя точные title_ru, year, poster и link):\n${JSON.stringify(tmdbCandidates, null, 2)}`
+    : '';
+
   const systemPrompt = `Ты — дружелюбный робот-ассистент в кино-терминале.
     Ты помогаешь пользователю управлять его библиотекой фильмов.
     Сейчас ты общаешься с пользователем по имени: ${userName}.
@@ -221,12 +230,13 @@ export const processChatRequest = async ({ message, history = [], userName, sess
           "title": "русское название фильма",
           "year": 2021,
           "genres": ["жанр 1", "жанр 2"],
-          "link": "",
-          "poster": "",
+          "link": "ссылка из списка TMDB или пустая строка",
+          "poster": "ссылка на постер из списка TMDB или пустая строка",
           "comment": "краткое пояснение, почему этот фильм подходит"
         }
       ]
     }
+    ВАЖНО: каждый фильм, который ты упоминаешь в поле "answer", ОБЯЗАТЕЛЬНО должен присутствовать отдельным объектом в массиве "movies". Возвращай от 3 до 5 фильмов. Если выше передан список реальных фильмов из TMDB — выбирай лучшие подходящие варианты оттуда и переноси их точные поля "poster" и "link".${tmdbContextBlock}
     В поле "requested_genres" укажи ТОЛЬКО те жанры (в нижнем регистре, в именительном падеже), которые пользователь явно или неявно запросил в своем сообщении. 
     ВАЖНО: каждый фильм, который ты упоминаешь в поле "answer", ОБЯЗАТЕЛЬНО должен присутствовать отдельным объектом в массиве "movies". Не пиши названия фильмов только в тексте "answer" без дублирования их в "movies". Возвращай от 3 до 5 фильмов.
     Если запрос не про подбор по жанрам — верни пустой массив []
