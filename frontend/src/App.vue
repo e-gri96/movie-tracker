@@ -1,12 +1,14 @@
 <!-- App.vue -->
 <template>
   <div id="app">
+    <CosmicBackground />
     <router-view />
     <OtherPagesNavigation />
   </div>
 </template>
 
 <script setup lang="ts">
+import CosmicBackground from '@/components/CosmicBackground.vue';
 import OtherPagesNavigation from '@/pages/OtherPagesNavigation.vue';
 </script>
 
