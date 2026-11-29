@@ -1,7 +1,7 @@
 <template>
     <!-- Добавили слушатель движения мыши @mousemove -->
     <div class="ai-room-page" @mousemove="handleMouseMove" @wheel.prevent="handleWheel">
-        <canvas ref="bgCanvasRef" class="ambient-bg-canvas" />
+        <CosmicBackground />
 
         <!-- ЦЕНТРАЛЬНАЯ ГОЛОГРАФИЧЕСКАЯ СФЕРА ИИ (БЕЗ ТЕКСТА) -->
         <div 
@@ -163,8 +163,6 @@
     </div>
 </template>
 
-
-
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue';
 import { chatApi } from '@/api/chatApi';
@@ -172,6 +170,7 @@ import FloatingMovieListButton from '@/components/FloatingMovieListButton.vue';
 import { sendChatMessage, fetchGenresList, type ChatMessage, type RecommendedMovie } from '../services/aiService';
 import { moviesApi } from '@/api/moviesApi';
 import { useAuth } from '@/composables/useAuth';
+import CosmicBackground from '@/components/CosmicBackground.vue';
 
 
 const userMessage = ref('');
@@ -271,9 +270,6 @@ const handleWheel = (event: WheelEvent) => {
     if (event.deltaMode === 1) delta *= 16;
     else if (event.deltaMode === 2) delta *= window.innerHeight;
 
-    // Стандартный чат:
-    //   колесо вверх (deltaY < 0) → смотрим историю (ноды двигаются вниз)
-    //   колесо вниз  (deltaY > 0) → возвращаемся к последним (ноды двигаются вверх)
     scrollOffset.value -= delta * 0.6;
     updateNodesPositions();
 
@@ -305,130 +301,6 @@ const coreRef = ref<HTMLElement | null>(null);
 const nodeRefs = ref<HTMLElement[]>([]);
 
 const coreCanvasRef = ref<HTMLCanvasElement | null>(null);
-
-    const bgCanvasRef = ref<HTMLCanvasElement | null>(null);
-let bgAnimationFrameId: number | null = null;
-const mouseBgPos = { x: -9999, y: -9999 };
-
-const startBgCanvasAnimation = () => {
-    const canvas = bgCanvasRef.value;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const resizeBg = () => {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-    };
-    resizeBg();
-    window.addEventListener('resize', resizeBg);
-
-    // Создаём 45 живых частиц с разной глубиной, цветом и скоростью
-    const particles = Array.from({ length: 45 }, (_, i) => {
-        const isViolet = i % 3 === 0;
-        const isNear = i % 5 === 0;
-        return {
-            x: Math.random() * window.innerWidth,
-            y: Math.random() * window.innerHeight,
-            vx: (Math.random() - 0.5) * (isNear ? 0.35 : 0.18),
-            vy: -0.15 - Math.random() * (isNear ? 0.35 : 0.2),
-            radius: isNear ? 2.4 + Math.random() * 1.4 : 1.1 + Math.random() * 1.1,
-            phase: Math.random() * Math.PI * 2,
-            twinkleSpeed: 0.015 + Math.random() * 0.025,
-            color: isViolet ? '170, 110, 255' : '0, 242, 254',
-            baseAlpha: isNear ? 0.55 : 0.32,
-        };
-    });
-
-    let t = 0;
-
-    const renderBg = () => {
-        t += 0.008;
-        const w = canvas.width;
-        const h = canvas.height;
-
-        ctx.clearRect(0, 0, w, h);
-
-        // 1. Два плавно дрейфующих световых пятна (глубокая космическая дымка)
-        const neb1X = w * 0.22 + Math.sin(t * 0.7) * (w * 0.08);
-        const neb1Y = h * 0.28 + Math.cos(t * 0.5) * (h * 0.08);
-        const grad1 = ctx.createRadialGradient(neb1X, neb1Y, 0, neb1X, neb1Y, w * 0.42);
-        grad1.addColorStop(0, 'rgba(0, 210, 255, 0.075)');
-        grad1.addColorStop(0.5, 'rgba(30, 80, 180, 0.03)');
-        grad1.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad1;
-        ctx.fillRect(0, 0, w, h);
-
-        const neb2X = w * 0.78 + Math.cos(t * 0.6) * (w * 0.09);
-        const neb2Y = h * 0.72 + Math.sin(t * 0.8) * (h * 0.08);
-        const grad2 = ctx.createRadialGradient(neb2X, neb2Y, 0, neb2X, neb2Y, w * 0.45);
-        grad2.addColorStop(0, 'rgba(145, 80, 255, 0.08)');
-        grad2.addColorStop(0.5, 'rgba(70, 40, 160, 0.03)');
-        grad2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad2;
-        ctx.fillRect(0, 0, w, h);
-
-        // 2. Обновляем и рисуем живые искры + тонкие связи между близкими частицами
-        for (let i = 0; i < particles.length; i++) {
-            const p = particles[i]!;
-            p.phase += p.twinkleSpeed;
-            p.x += p.vx + Math.sin(t + p.phase) * 0.15;
-            p.y += p.vy;
-
-            // Лёгкое мягкое отталкивание/притяжение от курсора мыши
-            const dxMouse = mouseBgPos.x - p.x;
-            const dyMouse = mouseBgPos.y - p.y;
-            const distMouse = Math.hypot(dxMouse, dyMouse);
-            if (distMouse < 180 && distMouse > 1) {
-                const force = (180 - distMouse) / 180;
-                p.x -= (dxMouse / distMouse) * force * 0.45;
-                p.y -= (dyMouse / distMouse) * force * 0.45;
-            }
-
-            // Бесшовный возврат при выходе за границы экрана
-            if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
-            if (p.x < -20) p.x = w + 20;
-            if (p.x > w + 20) p.x = -20;
-
-            const twinkle = 0.45 + 0.55 * Math.sin(p.phase);
-            const alpha = p.baseAlpha * twinkle;
-
-            // Мягкий ореол вокруг искры
-            const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius * 4.5);
-            glow.addColorStop(0, `rgba(${p.color}, ${alpha})`);
-            glow.addColorStop(1, `rgba(${p.color}, 0)`);
-            ctx.fillStyle = glow;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.radius * 4.5, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Яркая сердцевина искры
-            ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.95})`;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.radius * 0.55, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Едва заметные квантовые нити между соседними искрами (нейро-атмосфера)
-            for (let j = i + 1; j < particles.length; j++) {
-                const p2 = particles[j]!;
-                const dist = Math.hypot(p.x - p2.x, p.y - p2.y);
-                if (dist < 115) {
-                    const lineAlpha = (1 - dist / 115) * 0.12 * twinkle;
-                    ctx.strokeStyle = `rgba(110, 215, 255, ${lineAlpha})`;
-                    ctx.lineWidth = 0.7;
-                    ctx.beginPath();
-                    ctx.moveTo(p.x, p.y);
-                    ctx.lineTo(p2.x, p2.y);
-                    ctx.stroke();
-                }
-            }
-        }
-
-        bgAnimationFrameId = requestAnimationFrame(renderBg);
-    };
-
-    renderBg();
-};
 
 let coreAnimationFrameId: number | null = null;
 
@@ -776,36 +648,6 @@ const handleRecommendationClick = async (movie: RecommendedMovie) => {
     }
 };
 
-const addMovieToLibrary = async (movie: RecommendedMovie) => {
-    if (!user.value?.users_id) {
-        aiError.value = 'Авторизуйтесь, чтобы добавлять фильмы в библиотеку';
-        return;
-    }
-
-    const normalizedMovie = {
-        users_id: user.value.users_id,
-        title: normalizeRecommendationTitle(movie) || movie.title || movie.title_ru || '',
-        year: Number(movie.year ?? 0) || undefined,
-        link: movie.link || '',
-        poster: movie.poster || '',
-        comment: movie.comment || 'Добавлено из рекомендаций ИИ',
-        genres_name: Array.isArray(movie.genres) ? movie.genres.join(', ') : '',
-    };
-
-    if (!normalizedMovie.title) {
-        return;
-    }
-
-    try {
-        await moviesApi.addMovie(normalizedMovie);
-        if (movieLibraryButtonRef.value) {
-            await movieLibraryButtonRef.value.addMovie(normalizedMovie as any);
-        }
-    } catch (error: any) {
-        aiError.value = error?.message || 'Не удалось добавить фильм в библиотеку';
-    }
-};
-
 // ============================================================
 // API работы с чатом (согласовано с бэкендом)
 // ============================================================
@@ -864,7 +706,6 @@ const handleResize = () => updateNodesPositions();
 
 onMounted(async () => {
     startCoreCanvasAnimation();
-    startBgCanvasAnimation();
     window.addEventListener('resize', handleResize);
     try {
         // Запрашиваем реальные жанры из базы данных
@@ -884,7 +725,6 @@ onUnmounted(() => {
     window.removeEventListener('resize', handleResize);
     if (scrollEndTimer) window.clearTimeout(scrollEndTimer);
     if (coreAnimationFrameId) cancelAnimationFrame(coreAnimationFrameId);
-    if (bgAnimationFrameId) cancelAnimationFrame(bgAnimationFrameId);
 
     // Чистим абсолютно все слушатели мыши и перетаскивания
     document.removeEventListener('mousemove', onDrag);
@@ -912,8 +752,6 @@ const generateNodeCoordinates = (role: 'user' | 'assistant', index: number) => {
 // 1. Метод слежения за мышью (плавное смещение и наклон)
 // Метод слежения за мышью с расчетом 3D-наклона и магнитной деформации
 const handleMouseMove = (event: MouseEvent) => {
-    mouseBgPos.x = event.clientX;
-mouseBgPos.y = event.clientY;
     if (isAiLoading.value) return; 
 
     const { clientX, clientY } = event;
@@ -1077,29 +915,6 @@ const handleTypingResponse = () => {
     const length = userMessage.value.length;
     
     textEnergy.value = Math.min(length / 90, 1);
-};
-
-// Функция начала перетаскивания
-const startDrag = (event: MouseEvent, index: number) => {
-    const node = activeNodes.value[index];
-    if (!node) return;
-    
-    draggedNodeIndex.value = index;
-    isDragging.value = true;
-    
-    // Считаем смещение от курсора до позиции ноды (в экранных координатах)
-    const nodeEl = nodeRefs.value[index];
-    if (nodeEl) {
-        const rect = nodeEl.getBoundingClientRect();
-        dragOffset.value = {
-            x: event.clientX - (rect.left + rect.width / 2),
-            y: event.clientY - (rect.top + rect.height / 2)
-        };
-    }
-    
-    document.addEventListener('mousemove', onDrag);
-    document.addEventListener('mouseup', stopDrag);
-    event.preventDefault();
 };
 
 // Функция перемещения
@@ -1595,6 +1410,7 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     position: relative;
     overflow: hidden;
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: transparent
 }
 
 /* ============================================================
