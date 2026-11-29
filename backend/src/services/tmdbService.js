@@ -379,19 +379,135 @@ export const searchTmdbForPrompt = async (userMessage, detectedGenres = []) => {
 
     console.log(`🎬 Результаты: TMDB=${tmdbMovies.length}, KP=${kpMovies.length}`);
 
-    const seen = new Set();
-    const merged = [];
+    // Склеиваем оба списка: если фильм есть в обоих источниках, приоритет постера и ссылки — у Кинопоиска
+    const byKey = new Map();
+    const makeKey = (m) =>
+        `${m.title.toLowerCase().replace(/[^а-яёa-z0-9]/gi, '')}_${m.year || ''}`;
 
-    const maxLen = Math.max(kpMovies.length, tmdbMovies.length);
-    for (let i = 0; i < maxLen; i++) {
-        for (const candidate of [kpMovies[i], tmdbMovies[i]]) {
-            if (!candidate || !candidate.title) continue;
-            const key = `${candidate.title.toLowerCase().replace(/[^а-яёa-z0-9]/gi, '')}_${candidate.year || ''}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            merged.push(candidate);
+    // 1. Сначала закладываем все фильмы из Кинопоиска
+    for (const kpMovie of kpMovies) {
+        if (!kpMovie || !kpMovie.title) continue;
+        byKey.set(makeKey(kpMovie), { ...kpMovie });
+    }
+
+    // 2. Затем проходим по TMDB: если фильм уже есть из КП — дозаполняем только пустой постер/описание;
+    // если фильма в КП не было — добавляем из TMDB
+    for (const tmdbMovie of tmdbMovies) {
+        if (!tmdbMovie || !tmdbMovie.title) continue;
+        const key = makeKey(tmdbMovie);
+        const existing = byKey.get(key);
+
+        if (existing) {
+            if (!existing.poster && tmdbMovie.poster) {
+                existing.poster = tmdbMovie.poster;
+            }
+            if (!existing.overview && tmdbMovie.overview) {
+                existing.overview = tmdbMovie.overview;
+            }
+        } else {
+            byKey.set(key, { ...tmdbMovie });
         }
     }
 
+    // Чередуем КП и ТМДБ при выдаче, чтобы в подборке были оба источника, но у всех совпадающих постеры уже с КП
+    const merged = Array.from(byKey.values());
     return merged.slice(0, 14);
+
 };
+
+const isKinopoiskPoster = (url) =>
+    typeof url === 'string' && /kinopoisk|avatars\.mds\.yandex/i.test(url);
+
+/**
+ * Находит лучший постер и ссылку для конкретного фильма:
+ * 1) Сначала ищет на Кинопоиске
+ * 2) Если на Кинопоиске нет постера — ищет в TMDB
+ */
+export const resolveBestPosterAndLink = async (title, year = null, currentPoster = '', currentLink = '') => {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) {
+        return { poster: currentPoster, link: currentLink };
+    }
+
+    // Если уже есть валидный постер с Кинопоиска — ничего дополнительно запрашивать не нужно
+    if (isKinopoiskPoster(currentPoster)) {
+        return { poster: currentPoster, link: currentLink };
+    }
+
+    let bestPoster = '';
+    let bestLink = currentLink || '';
+
+    // 1. Пробуем найти на Кинопоиске
+    const kpKey = (process.env.KINOPOISK_API_KEY || '').trim();
+    if (kpKey) {
+        const kpHost = ['kinopoiskapiunofficial', 'tech'].join('.');
+        const searchUrl = `https://${kpHost}/api/v2.1/films/search-by-keyword?keyword=${encodeURIComponent(cleanTitle)}&page=1`;
+        const data = await safeFetchJson(
+            searchUrl,
+            { headers: { 'X-API-KEY': kpKey, 'Content-Type': 'application/json' } },
+            'Kinopoisk Poster Lookup'
+        );
+
+        const films = Array.isArray(data?.films) ? data.films : [];
+        const matched =
+            (year ? films.find((f) => Number(f.year) === Number(year)) : null) ||
+            films;
+
+        if (matched) {
+            const formatted = formatKpMovie(matched);
+            if (formatted.poster && !formatted.poster.includes('no-poster')) {
+                bestPoster = formatted.poster;
+            }
+            if (formatted.link) {
+                bestLink = formatted.link;
+            }
+        }
+    }
+
+    // Если постер с Кинопоиска найден — сразу возвращаем его
+    if (bestPoster) {
+        return { poster: bestPoster, link: bestLink };
+    }
+
+    // Если уже был постер (например, из TMDB) — оставляем его
+    if (currentPoster) {
+        return { poster: currentPoster, link: bestLink };
+    }
+
+    // 2. Запасной вариант: ищем постер в TMDB
+    const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
+    if (tmdbKey) {
+        const tmdbHost = ['api', 'themoviedb', 'org'].join('.');
+        const params = new URLSearchParams({
+            language: 'ru-RU',
+            query: cleanTitle,
+            page: '1',
+        });
+        if (year) params.set('year', String(year));
+
+        const headers = {};
+        if (tmdbKey.length > 40) {
+            headers.Authorization = `Bearer ${tmdbKey}`;
+        } else {
+            params.set('api_key', tmdbKey);
+        }
+
+        const data = await safeFetchJson(
+            `https://${tmdbHost}/3/search/movie?${params.toString()}`,
+            { headers },
+            'TMDB Poster Lookup'
+        );
+
+        const results = Array.isArray(data?.results) ? data.results : [];
+        const matched = results.find((m) => m.poster_path) || results;
+
+        if (matched) {
+            const formatted = formatTmdbMovie(matched);
+            if (formatted.poster) bestPoster = formatted.poster;
+            if (!bestLink && formatted.link) bestLink = formatted.link;
+        }
+    }
+
+    return { poster: bestPoster, link: bestLink };
+};
+
