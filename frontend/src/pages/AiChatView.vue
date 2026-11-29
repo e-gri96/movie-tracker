@@ -17,7 +17,7 @@
                     :class="{ 'is-thinking': isAiLoading }"
                     :style="{ '--text-energy': textEnergy }"
                 >
-                    <canvas ref="coreCanvasRef" class="ai-core-canvas" width="280" height="280" />
+                    <canvas ref="coreCanvasRef" class="ai-core-canvas" width="420" height="420" />
                 </div>
             </div>
         </div>
@@ -101,35 +101,38 @@
         </div>
 
 
-        <!-- ОБЛАКО ИНТЕРАКТИВНЫХ СФЕР-ЖАНРОВ (ТЕКСТ ВЫНЕСЕН НАРУЖУ) -->
+                <!-- ОБЛАКА ИНТЕРАКТИВНЫХ СФЕР: СЛЕВА ЖАНРЫ, СПРАВА ГОДЫ И СТРАНЫ -->
         <div 
-            v-for="(genre, index) in genreNodes" 
-            :key="genre.id"
+            v-for="(nodeItem, index) in genreNodes" 
+            :key="nodeItem.id"
             class="genre-bubble"
-            :class="{ 
-                'genre-dragging': draggedGenreIndex === index,
-                'genre-selected': selectedGenreIds.includes(genre.id) /* <-- УБРАЛИ .value */
-            }"
+            :class="[
+                `bubble-type-${nodeItem.category}`,
+                { 
+                    'genre-dragging': draggedGenreIndex === index,
+                    'genre-group-dragging': hasMovedDuringDrag && currentDragIds.some(id => id.toString() === nodeItem.id.toString()),
+                    'genre-selected': selectedGenreIds.includes(nodeItem.id)
+                }
+            ]"
             :style="{
-                left: `calc(50% + ${genre.x}px)`,
-                top: `calc(50% + ${genre.y}px)`,
-                transform: `translate(-50%, -50%) scale(${genre.scale})`,
-                opacity: genre.opacity,
+                left: '50%',
+                top: '50%',
+                transform: `translate3d(calc(-50% + ${nodeItem.x}px), calc(-50% + ${nodeItem.y}px), 0) scale(${nodeItem.scale})`,
+                opacity: nodeItem.opacity,
                 zIndex: draggedGenreIndex === index ? 99 : 4
             }"
             @mousedown="startGenreDrag($event, index)"
         >
-            <!-- Этот блок крутится в 3D вместе со всеми нитями -->
             <div class="genre-glass">
                 <span class="hud-ring-1" />
                 <span class="hud-ring-2" />
             </div>
 
-            <!-- ИСПРАВЛЕНО: Текст вынесен наружу, он больше никогда не будет вращаться! -->
-            <span class="genre-text">{{ genre.name }}</span>
+            <span class="genre-text">{{ nodeItem.name }}</span>
             
             <div class="genre-pulse-glow" />
         </div>
+
 
 
 
@@ -652,14 +655,16 @@ const textEnergy = ref(0);
 
 // Состояние для сфер-жанров
 interface GenreNode {
-    id: number | string; // Реальный ID из Postgres
+    id: number | string;
     name: string;
-    x: number;       
-    y: number;       
-    startX: number;  
-    startY: number;  
-    scale: number;   
-    opacity: number; 
+    category: 'genre' | 'format' | 'year' | 'country';
+    side: 'left' | 'right';
+    x: number;
+    y: number;
+    startX: number;
+    startY: number;
+    scale: number;
+    opacity: number;
 }
 
 interface DbChatMessage {
@@ -704,10 +709,47 @@ const onMovieDragStart = (event: DragEvent, movie: RecommendedMovie) => {
     if (!event.dataTransfer) return;
 
     const normalizedMovie = normalizeRecommendationMovie(movie);
+    const title = normalizedMovie.title || normalizedMovie.title_ru || 'Фильм';
+
     event.dataTransfer.setData('application/json', JSON.stringify(normalizedMovie));
-    event.dataTransfer.setData('text/plain', normalizedMovie.title || normalizedMovie.title_ru || '');
-    event.dataTransfer.effectAllowed = 'copy';
+    event.dataTransfer.setData('text/plain', title);
+
+    // 'move' убирает системный зелёный плюсик браузера у курсора
+    event.dataTransfer.effectAllowed = 'move';
+
+    // Создаём аккуратную неоновую плашку-фантом под курсором вместо стандартного полупрозрачного скриншота
+    const ghost = document.createElement('div');
+    ghost.textContent = `+ ${title}`;
+    Object.assign(ghost.style, {
+        position: 'fixed',
+        top: '-1000px',
+        left: '-1000px',
+        padding: '8px 14px',
+        borderRadius: '999px',
+        background: 'linear-gradient(135deg, rgba(14, 24, 48, 0.95), rgba(32, 18, 58, 0.95))',
+        border: '1px solid rgba(155, 185, 255, 0.75)',
+        boxShadow: '0 0 20px rgba(0, 242, 254, 0.45)',
+        color: '#ffffff',
+        fontSize: '11px',
+        fontWeight: '700',
+        letterSpacing: '0.05em',
+        textTransform: 'uppercase',
+        whiteSpace: 'nowrap',
+        pointerEvents: 'none',
+        zIndex: '9999',
+    });
+
+    document.body.appendChild(ghost);
+    event.dataTransfer.setDragImage(ghost, ghost.offsetWidth / 2, ghost.offsetHeight / 2);
+
+    // Удаляем временный DOM-элемент сразу после захвата браузером
+    requestAnimationFrame(() => {
+        if (ghost.parentNode) {
+            ghost.parentNode.removeChild(ghost);
+        }
+    });
 };
+
 
 const onMovieDragEnd = (event: DragEvent) => {
     if (event.dataTransfer) {
@@ -864,28 +906,6 @@ const generateNodeCoordinates = (role: 'user' | 'assistant', index: number) => {
         z: 0,
         scale: 0.7,   // Начинаем с чуть уменьшенного размера (эффект масштабирования)
         opacity: 0    // Полностью прозрачные в первый миг
-    };
-};
-
-// Генератор случайных параметров для фоновой кибер-пыли
-const getRandomDustStyle = (n: number) => {
-    // Делим частицы на "дальние" (мелкие, тусклые) и "ближние" (чуть крупнее, мягко размытые)
-    const isNear = n % 4 === 0;
-    const size = isNear ? 3 + (n % 2) : 1.2 + (n % 2) * 0.6;
-    const left = (n * 3.7 + (n % 5) * 4) % 100;
-    const duration = isNear ? 16 + (n % 7) : 22 + (n % 10);
-    const delay = -((n * 1.9) % 18);
-    const driftX = ((n % 2 === 0 ? 1 : -1) * (18 + (n % 25)));
-
-    return {
-        width: `${size}px`,
-        height: `${size}px`,
-        left: `${left}%`,
-        filter: isNear ? 'blur(1px)' : 'none',
-        '--drift-x': `${driftX}px`,
-        '--max-opacity': isNear ? '0.32' : '0.18',
-        animationDuration: `${duration}s, ${3 + (n % 4)}s`,
-        animationDelay: `${delay}s, ${-(n % 3)}s`,
     };
 };
 
@@ -1189,14 +1209,42 @@ const updateNodesPositions = () => {
     }
 };
 
-
-// Автоматический расчет координат: ЗАМКНУТЫЙ КОНТУР
 const selectedLinesCoordinates = computed(() => {
     if (selectedGenreIds.value.length < 2) return [];
 
-    const lines = [];
+    const lines: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
     const halfWidth = window.innerWidth / 2;
     const halfHeight = window.innerHeight / 2;
+
+    const buildGroupLines = (nodesGroup: GenreNode[]) => {
+        if (nodesGroup.length < 2) return;
+
+        for (let i = 0; i < nodesGroup.length - 1; i++) {
+            const current = nodesGroup[i];
+            const next = nodesGroup[i + 1];
+            if (current && next) {
+                lines.push({
+                    x1: halfWidth + current.x,
+                    y1: halfHeight + current.y,
+                    x2: halfWidth + next.x,
+                    y2: halfHeight + next.y,
+                });
+            }
+        }
+
+        if (nodesGroup.length > 2) {
+            const first = nodesGroup[0];
+            const last = nodesGroup[nodesGroup.length - 1];
+            if (first && last) {
+                lines.push({
+                    x1: halfWidth + last.x,
+                    y1: halfHeight + last.y,
+                    x2: halfWidth + first.x,
+                    y2: halfHeight + first.y,
+                });
+            }
+        }
+    };
 
     const orderedSelectedNodes: GenreNode[] = [];
     selectedGenreIds.value.forEach(id => {
@@ -1204,32 +1252,13 @@ const selectedLinesCoordinates = computed(() => {
         if (foundNode) orderedSelectedNodes.push(foundNode);
     });
 
-    // Соединяем последовательно
-    for (let i = 0; i < orderedSelectedNodes.length - 1; i++) {
-        const current = orderedSelectedNodes[i];
-        const next = orderedSelectedNodes[i + 1];
-        if (current && next) {
-            lines.push({
-                x1: halfWidth + current.x, y1: halfHeight + current.y,
-                x2: halfWidth + next.x, y2: halfHeight + next.y
-            });
-        }
-    }
-
-    // ЗАМЫКАЕМ ЦЕПЬ: Соединяем самую последнюю сферу с самой первой
-    if (orderedSelectedNodes.length > 2) {
-        const first = orderedSelectedNodes[0];
-        const last = orderedSelectedNodes[orderedSelectedNodes.length - 1];
-        if (first && last) {
-            lines.push({
-                x1: halfWidth + last.x, y1: halfHeight + last.y,
-                x2: halfWidth + first.x, y2: halfHeight + first.y
-            });
-        }
-    }
+    // Соединяем только внутри левой стороны и только внутри правой стороны
+    buildGroupLines(orderedSelectedNodes.filter(n => n.side === 'left'));
+    buildGroupLines(orderedSelectedNodes.filter(n => n.side === 'right'));
 
     return lines;
 });
+
 
 // 1. НАЧАЛО ДРАГА
 const startGenreDrag = (event: MouseEvent, index: number) => {
@@ -1267,74 +1296,96 @@ const startGenreDrag = (event: MouseEvent, index: number) => {
     event.preventDefault();
 };
 
-// 2. ПРОЦЕСС ДВИЖЕНИЯ МЫШИ
-const onGenreDrag = (event: MouseEvent) => {
-    if (draggedGenreIndex.value === null) return;
-    
-    const leaderGenre = localGenreNodes[draggedGenreIndex.value];
+let clusterRafId: number | null = null;
+let latestLeaderTarget = { x: 0, y: 0 };
+
+const runSmoothClusterLoop = () => {
+    if (draggedGenreIndex.value === null || !hasMovedDuringDrag.value) {
+        clusterRafId = null;
+        return;
+    }
+
+    const leaderGenre = genreNodes.value[draggedGenreIndex.value];
     if (!leaderGenre) return;
 
-    const mouseXFromCenter = event.clientX - window.innerWidth / 2;
-    const mouseYFromCenter = event.clientY - window.innerHeight / 2;
+    // Лидер максимально отзывчиво следует за курсором
+    leaderGenre.x += (latestLeaderTarget.x - leaderGenre.x) * 0.45;
+    leaderGenre.y += (latestLeaderTarget.y - leaderGenre.y) * 0.45;
 
-    const targetLeaderX = mouseXFromCenter - genreDragOffset.value.x;
-    const targetLeaderY = mouseYFromCenter - genreDragOffset.value.y;
-
-    const leaderStart = localGroupStartCoords.find(g => g.id === leaderGenre.id);
-    if (!leaderStart) return;
-
-    const moveDistance = Math.sqrt(
-        Math.pow(targetLeaderX - leaderStart.x, 2) + 
-        Math.pow(targetLeaderY - leaderStart.y, 2)
+    const followerIds = currentDragIds.value.filter(
+        id => id.toString() !== leaderGenre.id.toString()
     );
 
-    // Если это просто клик на месте (микро-сдвиг менее 5px) — не считаем это драгом
-    if (moveDistance < 5 && !hasMovedDuringDrag.value) return;
-    
-    // Как только сдвинулись сильнее — включается режим честного перетаскивания
-    hasMovedDuringDrag.value = true;
-
-    const deltaX = targetLeaderX - leaderStart.x;
-    const deltaY = targetLeaderY - leaderStart.y;
-
     let maxEnergy = 0;
+    const coreTargetY = -110;
 
-    localGenreNodes.forEach((localNode, idx) => {
-        const targetNode = genreNodes.value[idx];
-        if (!targetNode) return;
+    genreNodes.value.forEach((node) => {
+        if (!currentDragIds.value.some(id => id.toString() === node.id.toString())) return;
 
-        // Двигаем ТОЛЬКО те ID, которые определились при mousedown в currentDragIds
-        if (currentDragIds.value.includes(localNode.id)) {
-            const startPos = localGroupStartCoords.find(g => g.id === localNode.id);
-            if (startPos) {
-                localNode.x = startPos.x + deltaX;
-                localNode.y = startPos.y + deltaY;
-            }
+        if (node.id.toString() !== leaderGenre.id.toString()) {
+            const followerIdx = followerIds.findIndex(
+                id => id.toString() === node.id.toString()
+            );
+            const angle = (followerIdx / Math.max(1, followerIds.length)) * Math.PI * 2 - Math.PI / 4;
+            const clusterRadius = 72;
 
-            const coreTargetY = -110; 
-            const distanceToCore = Math.sqrt(localNode.x * localNode.x + (localNode.y - coreTargetY) * (localNode.y - coreTargetY));
+            const targetX = leaderGenre.x + Math.cos(angle) * clusterRadius;
+            const targetY = leaderGenre.y + Math.sin(angle) * clusterRadius;
 
-            if (distanceToCore < 150) {
-                const pullProgress = (150 - distanceToCore) / 150;
-                targetNode.scale = Math.max(0.6, 1 - pullProgress * 0.3); 
-                targetNode.opacity = Math.max(0.4, 1 - pullProgress * 0.5); 
-                maxEnergy = Math.max(maxEnergy, pullProgress * 0.7); 
-            } else {
-                targetNode.scale = 1.05; 
-                targetNode.opacity = 1;
-            }
+            // Плавная магнитная инерция (0.14): сферы мягко слетаются к лидеру без отскоков назад
+            node.x += (targetX - node.x) * 0.14;
+            node.y += (targetY - node.y) * 0.14;
+        }
 
-            // Применяем изменения координат
-            targetNode.x = localNode.x;
-            targetNode.y = localNode.y;
+        const distanceToCore = Math.hypot(node.x, node.y - coreTargetY);
+        if (distanceToCore < 150) {
+            const pullProgress = (150 - distanceToCore) / 150;
+            node.scale += (Math.max(0.62, 1 - pullProgress * 0.3) - node.scale) * 0.2;
+            node.opacity += (Math.max(0.45, 1 - pullProgress * 0.45) - node.opacity) * 0.2;
+            maxEnergy = Math.max(maxEnergy, pullProgress * 0.7);
+        } else {
+            node.scale += (1.05 - node.scale) * 0.2;
+            node.opacity += (1 - node.opacity) * 0.2;
         }
     });
 
     textEnergy.value = maxEnergy;
+    clusterRafId = requestAnimationFrame(runSmoothClusterLoop);
 };
+
+const onGenreDrag = (event: MouseEvent) => {
+    if (draggedGenreIndex.value === null) return;
+    
+    const leaderStart = localGroupStartCoords[draggedGenreIndex.value];
+    if (!leaderStart) return;
+
+    const mouseXFromCenter = event.clientX - window.innerWidth / 2;
+    const mouseYFromCenter = event.clientY - window.innerHeight / 2;
+
+    const targetX = mouseXFromCenter - genreDragOffset.value.x;
+    const targetY = mouseYFromCenter - genreDragOffset.value.y;
+
+    const moveDistance = Math.hypot(targetX - leaderStart.x, targetY - leaderStart.y);
+
+    if (moveDistance < 5 && !hasMovedDuringDrag.value) return;
+
+    latestLeaderTarget = { x: targetX, y: targetY };
+
+    if (!hasMovedDuringDrag.value) {
+        hasMovedDuringDrag.value = true;
+        if (!clusterRafId) {
+            clusterRafId = requestAnimationFrame(runSmoothClusterLoop);
+        }
+    }
+};
+
 
 // 3. КОНЕЦ ДРАГА / КЛИК
 const stopGenreDrag = () => {
+    if (clusterRafId) {
+        cancelAnimationFrame(clusterRafId);
+        clusterRafId = null;
+    }
     if (draggedGenreIndex.value === null) return;
     
     const leaderGenre = genreNodes.value[draggedGenreIndex.value];
@@ -1372,28 +1423,36 @@ const stopGenreDrag = () => {
         ? Math.sqrt(leaderGenre.x * leaderGenre.x + (leaderGenre.y - coreTargetY) * (leaderGenre.y - coreTargetY))
         : 999;
 
-    // Если дотащили до центральной сферы ИИ (ближе 85px)
-    if (distanceToCore < 85 && draggedGenres.length > 0) {
-        const genreNamesList = draggedGenres.map(g => g.name);
-        const genreNames = genreNamesList.join(', ');
+        if (distanceToCore < 85 && draggedGenres.length > 0) {
+        const onlyGenres = draggedGenres.filter(g => g.category === 'genre').map(g => g.name);
+        const onlyFormats = draggedGenres.filter(g => g.category === 'format').map(g => g.name);
+        const onlyYears = draggedGenres.filter(g => g.category === 'year').map(g => g.name);
+        const onlyCountries = draggedGenres.filter(g => g.category === 'country').map(g => g.name);
 
         draggedGenres.forEach(genre => {
             genre.scale = 0;
             genre.opacity = 0;
         });
 
-        // Запоминаем массив строк с названиями жанров перед отправкой сообщения
-        pendingGenreNames.value = genreNamesList;
-        userMessage.value = `Подбери лучший фильм с жанрами: ${genreNames}`;
+        pendingGenreNames.value = onlyGenres;
+
+        const parts: string[] = [];
+        if (onlyFormats.length) parts.push(`формат: ${onlyFormats.join(', ')}`);
+        if (onlyGenres.length) parts.push(`жанры: ${onlyGenres.join(', ')}`);
+        if (onlyCountries.length) parts.push(`страна: ${onlyCountries.join(', ')}`);
+        if (onlyYears.length) parts.push(`год/эпоха: ${onlyYears.join(', ')}`);
+
+        userMessage.value = `Подбери лучший вариант (${parts.join('; ')})`;
         handleSendMessage();
         
         selectedGenreIds.value = []; 
 
         setTimeout(() => {
             draggedGenres.forEach(genre => animateGenreReturn(genre));
-
         }, 2000);
-    } else {
+    }
+
+ else {
         // Если бросили в случайном месте — просто плавно возвращаем обратно на свои исходные орбиты
         draggedGenres.forEach(genre => animateGenreReturn(genre));
     }
@@ -1417,52 +1476,104 @@ const animateGenreReturn = (genre: GenreNode) => {
     genre.y = genre.startY;
 };
 
+const RIGHT_CLOUD_PRESETS: Array<{ id: string; name: string; category: 'year' | 'country' | 'format'}> = [
+    // Годы и эпохи
+    { id: 'year-2026', name: '2026', category: 'year' },
+    { id: 'year-2025', name: '2025', category: 'year' },
+    { id: 'year-2020s', name: '2020-е', category: 'year' },
+    { id: 'year-2010s', name: '2010-е', category: 'year' },
+    { id: 'year-2000s', name: '2000-е', category: 'year' },
+    { id: 'year-1990s', name: '90-е', category: 'year' },
+    // Расширенный список стран
+    { id: 'country-ru', name: 'Россия', category: 'country' },
+    { id: 'country-ussr', name: 'СССР', category: 'country' },
+    { id: 'country-us', name: 'США', category: 'country' },
+    { id: 'country-kr', name: 'Корея', category: 'country' },
+    { id: 'country-jp', name: 'Япония', category: 'country' },
+    { id: 'country-fr', name: 'Франция', category: 'country' },
+    { id: 'country-gb', name: 'Британия', category: 'country' },
+    { id: 'country-es', name: 'Испания', category: 'country' },
+    { id: 'country-it', name: 'Италия', category: 'country' },
+    { id: 'country-de', name: 'Германия', category: 'country' },
+    { id: 'country-tr', name: 'Турция', category: 'country' },
+    { id: 'country-in', name: 'Индия', category: 'country' },
+    //форматы
+    { id: 'format-movie', name: 'Фильм', category: 'format' },
+    { id: 'format-series', name: 'Сериал', category: 'format' },
+    { id: 'format-anime', name: 'Аниме', category: 'format' },
+    { id: 'format-cartoon', name: 'Мультфильм', category: 'format' },
+];
+
 const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) => {
     const innerWidth = window.innerWidth;
-    
-    // СДВИГАЕМ ЕЩЕ ЧУТЬ ПРАВЕЕ: 
-    // Увеличили отступ от левого края с 200 до 250 пикселей.
-    const cloudCenterX = (-innerWidth / 2) + 250;
-    
-    // Высота остается прежней — в верхней левой части
-    const cloudCenterY = -220;
-
-    // Компактные шаги между сферами
-    const stepX = 125;
-    const stepY = 115;
-
-    // Количество колонок
     const columnsCount = 3;
+    const stepX = 118;
+    const stepY = 92;
 
-    genreNodes.value = genres.map((genreObj, index) => {
+    // 1. Левое облако: сначала Жанры, а сразу под ними — Форматы (Фильм / Сериал / Аниме / Мультфильм)
+    const leftRawItems: Array<{ id: number | string; name: string; category: 'genre' | 'format' }> = [
+        ...genres.map(g => ({ id: g.id, name: g.name, category: 'genre' as const })),
+    ];
+
+    const leftCenterX = (-innerWidth / 2) + 235;
+    const leftCenterY = (-innerHeight / 2 + 170)
+
+    const leftNodes: GenreNode[] = leftRawItems.map((item, index) => {
         const col = index % columnsCount;
         const row = Math.floor(index / columnsCount);
 
-        // Расчет базовых координат
-        let finalX = cloudCenterX + (col - (columnsCount - 1) / 2) * stepX;
-        let finalY = cloudCenterY + (row - 1) * stepY;
+        let finalX = leftCenterX + (col - (columnsCount - 1) / 2) * stepX;
+        let finalY = leftCenterY + (row - 1) * stepY;
 
-        // Эффект Sci-Fi смещения (шахматный порядок)
-        if (row % 2 === 0) {
-            finalX += 35; 
-        } else {
-            finalX -= 20; 
-        }
-        
-        finalY += (col % 2 === 0 ? 10 : -10);
+        finalX += row % 2 === 0 ? 28 : -16;
+        finalY += col % 2 === 0 ? 8 : -8;
 
         return {
-            id: genreObj.id,
-            name: genreObj.name,
+            id: item.id,
+            name: item.name,
+            category: item.category,
+            side: 'left',
             x: finalX,
             y: finalY,
             startX: finalX,
             startY: finalY,
             scale: 1,
-            opacity: 0.8
+            opacity: 0.82,
         };
     });
+
+    // 2. Правое облако: Годы и Страны (3 колонки, компактный шаг)
+    const rightCenterX = (innerWidth / 2) - 235;
+    const rightCenterY = (-innerHeight / 2 + 170)
+
+    const rightNodes: GenreNode[] = RIGHT_CLOUD_PRESETS.map((item, index) => {
+        const col = index % columnsCount;
+        const row = Math.floor(index / columnsCount);
+
+        let finalX = rightCenterX + (col - (columnsCount - 1) / 2) * stepX;
+        let finalY = rightCenterY + (row - 1) * stepY;
+
+        finalX += row % 2 === 0 ? -28 : 16;
+        finalY += col % 2 === 0 ? -8 : 8;
+
+        return {
+            id: item.id,
+            name: item.name,
+            category: item.category,
+            side: 'right',
+            x: finalX,
+            y: finalY,
+            startX: finalX,
+            startY: finalY,
+            scale: 1,
+            opacity: 0.82,
+        };
+    });
+
+    genreNodes.value = [...leftNodes, ...rightNodes];
 };
+
+
 
 
 </script>
@@ -1527,78 +1638,13 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 }
 
 .ai-core-canvas {
-    width: 280px;
-    height: 280px;
+    width: 420px;
+    height: 420px;
+    flex-shrink: 0;
     pointer-events: none;
     display: block;
-}
-
-/* Объёмное атмосферное гало вокруг сферы */
-.core-plasma-3 {
-    position: absolute;
-    inset: -140px;
-    border-radius: 50%;
-    background: radial-gradient(
-        circle at center,
-        rgba(0, 242, 254, 0.28) 0%,
-        rgba(0, 200, 235, 0.08) 40%,
-        transparent 70%
-    );
-    filter: blur(55px);
-    mix-blend-mode: screen;
-    z-index: 1;
-    pointer-events: none;
-    translate: calc(var(--deform-x, 0px) * 0.9) calc(var(--deform-y, 0px) * 0.9);
-    animation: auraPulse 7s ease-in-out infinite alternate;
-    transition: translate 0.6s cubic-bezier(0.22, 1, 0.36, 1), filter 1s ease, background 1s ease;
-}
-
-/* ============================================================
-   РЕЖИМ РАЗМЫШЛЕНИЙ ИИ (ПЛАВНЫЙ ПЕРЕХОД БЕЗ СКАЧКОВ)
-   ============================================================ */
-.ai-core.is-thinking .core-glass-shell {
-    box-shadow: none;
-    background: radial-gradient(
-        circle at 50% 50%,
-        rgba(255, 255, 255, 0.18) 0%,
-        rgba(255, 255, 255, 0.05) 48%,
-        transparent 74%
-    );
-}
-
-.ai-core.is-thinking .core-plasma-3 {
-    filter: blur(75px) brightness(0.85);
-    background: radial-gradient(
-        circle at center,
-        rgba(220, 245, 255, 0.2) 0%,
-        rgba(255, 255, 255, 0.05) 55%,
-        transparent 80%
-    );
-}
-
-.ai-core.is-thinking .core-plasma-1 {
-    background: radial-gradient(
-        circle at 35% 35%,
-        rgba(255, 255, 255, 0.24) 0%,
-        rgba(220, 245, 255, 0.08) 50%,
-        transparent 75%
-    );
-}
-
-.ai-core.is-thinking .core-plasma-2 {
-    background: radial-gradient(
-        circle at 68% 62%,
-        rgba(255, 255, 255, 0.18) 0%,
-        rgba(255, 255, 255, 0.05) 45%,
-        transparent 74%
-    );
-}
-
-.ai-core.is-thinking .core-nucleus {
-    animation: nucleusThinking 1.8s ease-in-out infinite alternate;
-    box-shadow:
-        0 0 24px rgba(255, 255, 255, 0.95),
-        0 0 48px rgba(200, 245, 255, 0.45);
+    -webkit-mask-image: radial-gradient(circle at center, #000 58%, transparent 72%);
+    mask-image: radial-gradient(circle at center, #000 58%, transparent 72%);
 }
 
 
@@ -1820,9 +1866,11 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 
 /* Когда сфера в руке, мы полностью замораживаем её текущее состояние анимации покачивания, 
    чтобы она не прыгала вверх/вниз при клике */
-.genre-dragging {
+.genre-dragging,
+.genre-group-dragging {
     animation-play-state: paused !important;
     transition: none !important;
+    will-change: transform, opacity;
 }
 
 /* Фиксируем масштаб колец во время драга */
@@ -1929,29 +1977,6 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 }
 
 /* ============================================================РАДИАЛЬНЫЕ КОЛЬЦА СОНАРА (ЭХО-ЭФФЕКТ)============================================================ */
-
-.sonar-waves-container {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    z-index: 2;
-}
-
-.sonar-wave {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    border: 1.5px solid rgba(0, 242, 254, 0.45);
-    box-shadow: 0 0 15px rgba(0, 242, 254, 0.2), inset 0 0 10px rgba(0, 242, 254, 0.1);
-    animation: sonarExpand 1.5s cubic-bezier(0.1, 0.8, 0.25, 1) forwards;
-    will-change: transform, opacity, filter;
-    transition: border-color 0.8s ease-in-out, box-shadow 0.8s ease-in-out;
-}
 
 .ai-core-container:has(.is-thinking) .sonar-wave {
     border-color: rgba(255, 255, 255, 0.35);
@@ -2160,29 +2185,6 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
     pointer-events: none;
 }
 
-.nebula-1 {
-    width: 48vw;
-    height: 48vw;
-    top: -12%;
-    left: -8%;
-    background: radial-gradient(circle, rgba(0, 242, 254, 0.14) 0%, rgba(40, 90, 200, 0.05) 55%, transparent 75%);
-    animation: nebulaFloat1 26s ease-in-out infinite alternate;
-}
-
-.nebula-2 {
-    width: 52vw;
-    height: 52vw;
-    bottom: -15%;
-    right: -10%;
-    background: radial-gradient(circle, rgba(145, 85, 255, 0.14) 0%, rgba(0, 180, 230, 0.04) 55%, transparent 75%);
-    animation: nebulaFloat2 32s ease-in-out infinite alternate;
-}
-
-.dust-violet {
-    background: #c59bff;
-    box-shadow: 0 0 8px rgba(165, 105, 255, 0.55);
-}
-
 @keyframes riseWithDrift {
     0% {
         transform: translate3d(0, 0, 0) scale(0.8);
@@ -2376,6 +2378,36 @@ const mapGenresToCloud = (genres: Array<{ id: number | string; name: string }>) 
 .genre-dragging ~ .genre-selected {
     pointer-events: none;
 }
+
+/* Правые сферы (Годы и Страны) — мягкий лавандово-фиолетовый акцент */
+.bubble-type-year .genre-glass::before,
+.bubble-type-year .genre-glass::after,
+.bubble-type-year .hud-ring-1,
+.bubble-type-year .hud-ring-2,
+.bubble-type-country .genre-glass::before,
+.bubble-type-country .genre-glass::after,
+.bubble-type-country .hud-ring-1,
+.bubble-type-country .hud-ring-2 {
+    border-color: rgba(175, 130, 255, 0.28);
+    background: conic-gradient(from var(--photon-angle), transparent 76%, #ffffff 90%, #b482ff 96%, transparent 100%);
+    box-shadow: 0 0 12px rgba(155, 100, 255, 0.18);
+}
+
+.bubble-type-year .genre-text,
+.bubble-type-country .genre-text {
+    text-shadow: 0 0 6px rgba(175, 125, 255, 0.55), 0 0 12px rgba(110, 195, 255, 0.25);
+}
+
+/* Сферы формата (Фильм / Сериал / Аниме / Мультфильм) — мягкий бирюзово-аквамариновый акцент */
+.bubble-type-format .genre-glass::before,
+.bubble-type-format .genre-glass::after,
+.bubble-type-format .hud-ring-1,
+.bubble-type-format .hud-ring-2 {
+    border-color: rgba(110, 245, 220, 0.3);
+    background: conic-gradient(from var(--photon-angle), transparent 76%, #ffffff 90%, #6ef5dc 96%, transparent 100%);
+    box-shadow: 0 0 12px rgba(110, 245, 220, 0.18);
+}
+
 
 /* ============================================================
    КВАНТОВАЯ СЕТЬ (ФИКСИРОВАННАЯ ЛИНИЯ + ПЛАВНЫЙ СВЕТОВОЙ ШЛЕЙФ)
