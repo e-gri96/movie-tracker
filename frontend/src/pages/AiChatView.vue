@@ -171,6 +171,10 @@ import { sendChatMessage, fetchGenresList, type ChatMessage, type RecommendedMov
 import { moviesApi } from '@/api/moviesApi';
 import { useAuth } from '@/composables/useAuth';
 import CosmicBackground from '@/components/CosmicBackground.vue';
+import { useRoute, useRouter } from 'vue-router';
+
+const route = useRoute();
+const router = useRouter();
 
 
 const userMessage = ref('');
@@ -714,6 +718,13 @@ onMounted(async () => {
         mapGenresToCloud(genresData);
 
         await initChatSession();
+
+        const initialPrompt = route.query.prompt;
+            if (typeof initialPrompt === 'string' && initialPrompt.trim()) {
+                userMessage.value = initialPrompt;
+                router.replace({ query: {} });
+                await handleSendMessage();
+            }
 
     } catch (err: any) {
         console.error(err);

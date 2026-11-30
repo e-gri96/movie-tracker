@@ -83,6 +83,7 @@
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuth } from '@/composables/useAuth';
+import { useIntroState } from '@/composables/useIntroState';
 
 const { login, register, logout, isAuthenticated: isAuthEnabled } = useAuth();
 
@@ -90,7 +91,13 @@ const router = useRouter();
 const route = useRoute();
 
 // Интро показываем только на главной странице (/) и только если пользователь не авторизован
-const isIntro = ref(route.path === '/' && !isAuthEnabled.value);
+const {
+    isIntroActive: isIntro,
+    finishIntro,
+    isAuthModalRequested,
+    clearAuthModalRequest,
+    consumePendingRedirect,
+} = useIntroState();
 const isLaunching = ref(false);
 const showModal = ref(false);
 const showMenu = ref(false);
@@ -98,6 +105,13 @@ const loading = ref(false);
 const error = ref('');
 const isLoginMode = ref(true);
 const justAuthorized = ref(false);
+
+watch(isAuthModalRequested, (requested) => {
+    if (requested) {
+        openModal();
+        clearAuthModalRequest();
+    }
+});
 
 const form = ref({
     login: '',
@@ -135,7 +149,7 @@ watch(isAuthEnabled, (authed) => {
 const handlePowerClick = () => {
     if (isIntro.value) {
         isLaunching.value = true;
-        isIntro.value = false;
+        finishIntro();
 
         setTimeout(() => {
             isLaunching.value = false;
@@ -181,6 +195,7 @@ const closeModal = () => {
     form.value.secret_question = '';
     form.value.secret_answer = '';
     error.value = '';
+    consumePendingRedirect();
 };
 
 const toggleMode = () => {
@@ -208,7 +223,17 @@ const handleSubmit = async () => {
         }
 
         justAuthorized.value = true;
+
+        const redirectTarget = consumePendingRedirect();
         closeModal();
+
+        if (redirectTarget) {
+            router.push({
+                path: redirectTarget.path,
+                query: redirectTarget.prompt ? { prompt: redirectTarget.prompt } : undefined,
+            });
+        }
+
 
         setTimeout(() => {
             justAuthorized.value = false;
