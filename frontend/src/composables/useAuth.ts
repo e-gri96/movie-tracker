@@ -83,6 +83,15 @@ export const useAuth = () => ({
     setSession(authData);
     return authData;
   },
+  resetPassword: async (payload: {
+    login: string;
+    password: string;
+    secret_answer: string;
+  }) => {
+    const authData = await authApi.resetPassword(payload);
+    setSession(authData);
+    return authData;
+  },
   logout: () => {
     clearSession();
   },
