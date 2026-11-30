@@ -18,6 +18,16 @@ export interface UserMovie {
   comment?: string | null;
 }
 
+export interface CatalogMovie {
+  movies_id?: number;
+  title: string;
+  year: number;
+  genres: string[];
+  link?: string;
+  comment?: string;
+  poster?: string;
+}
+
 export const moviesApi = {
   getUserMovies: () => api.get<UserMovie[]>('/movies'),
   addMovie: (payload: {
@@ -40,4 +50,5 @@ export const moviesApi = {
     users_id: number;
     status: string;
   }) => api.put<{ message: string }>('/movies/watch-history', payload),
+  getAllMovies: () => api.get<CatalogMovie[]>('/movies/all'),
 };
