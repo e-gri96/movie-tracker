@@ -19,13 +19,15 @@ export interface UserMovie {
 }
 
 export interface CatalogMovie {
-  movies_id?: number;
+  movies_id: number | null;
+  poster: string | null;
   title: string;
   year: number;
   genres: string[];
-  link?: string;
-  comment?: string;
-  poster?: string;
+  link: string | null;
+  comment: string | null;
+  is_recommended?: boolean;
+  recommend_comment?: string | null;
 }
 
 export const moviesApi = {
@@ -51,4 +53,26 @@ export const moviesApi = {
     status: string;
   }) => api.put<{ message: string }>('/movies/watch-history', payload),
   getAllMovies: () => api.get<CatalogMovie[]>('/movies/all'),
+  getRandomAiMovie: () =>
+    api.get<{
+      movies_id: number | null;
+      title: string;
+      year: number;
+      genres: string[];
+      link?: string;
+      poster?: string;
+      comment?: string;
+      isAiRandom?: boolean;
+    }>('/chat/random'),
+  setRecommendation: (
+    movieId: number,
+    payload: { is_recommended: boolean; recommend_comment?: string | null },
+  ) =>
+    api.patch<{
+      movies_id: number;
+      title: string;
+      is_recommended: boolean;
+      recommend_comment: string | null;
+    }>(`/movies/${movieId}/recommend`, payload),
+
 };

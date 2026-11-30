@@ -332,3 +332,98 @@ const extractCommonGenresFromMovies = (movies) => {
     .sort((a, b) => b[1] - a[1])
     .map(([genre]) => genre);
 };
+
+const RANDOM_MOOD_SEEDS = [
+  'атмосферный триллер с неожиданной развязкой',
+  'захватывающая научная фантастика с высоким рейтингом',
+  'яркая новинка кино 2025 или 2026 года',
+  'сильная психологическая драма, которая держит до титров',
+  'стильный детектив или неонуар',
+  'небанальное корейское или японское кино',
+  'умная комедия или сатира с отличным рейтингом',
+  'приключенческое кино с потрясающей атмосферой',
+];
+
+export const getRandomAiMovieService = async () => {
+  const randomSeed = RANDOM_MOOD_SEEDS[Math.floor(Math.random() * RANDOM_MOOD_SEEDS.length)];
+
+  // 1. Получаем реальных кандидатов из TMDB и Кинопоиска по случайному настроению
+  const candidates = await searchTmdbForPrompt(`посоветуй ${randomSeed}`, []);
+
+  // Перемешиваем кандидатов, чтобы при каждом нажатии выпадали разные фильмы
+  const shuffled = [...candidates].sort(() => Math.random() - 0.5).slice(0, 8);
+
+  const candidatesText = shuffled.length
+    ? `\nСписок кандидатов из TMDB и Кинопоиска:\n${shuffled
+      .map(
+        (m, idx) =>
+          `${idx + 1}. "${m.title}" (${m.year || '?'}) | Жанры: ${(m.genres || []).join(', ')} | Рейтинг: ${m.rating || '—'} | Постер: ${m.poster || 'нет'} | Ссылка: ${m.link || 'нет'}`
+      )
+      .join('\n')}`
+    : '';
+
+  const systemPrompt = `Ты — киноэксперт-рандомайзер. Выбери ОДИН самый интересный и небанальный фильм под настроение: "${randomSeed}".
+Верни ответ СТРОГО в формате валидного JSON без markdown-обёртки:
+{
+  "title_ru": "Название на русском",
+  "title": "Название на русском",
+  "year": 2024,
+  "genres": ["жанр1", "жанр2"],
+  "link": "точная ссылка из списка кандидатов",
+  "poster": "точный URL постера из списка кандидатов",
+  "comment": "Короткая интригующая причина посмотреть этот фильм (1-2 предложения, без спойлеров)."
+}${candidatesText}`;
+
+  const baseUrl = (process.env.CLOUD_RU_AI_URL || 'https://foundation-models.api.cloud.ru/v1').replace(/\/+$/, '');
+
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${process.env.CLOUD_RU_AI_KEY}`,
+    },
+    body: JSON.stringify({
+      model: process.env.CLOUD_RU_AI_MODEL || 'deepseek-ai/DeepSeek-V4-Flash',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: `Выбери один случайный фильм под запрос: ${randomSeed} (вариация #${Math.floor(Math.random() * 1000)})` },
+      ],
+      temperature: 0.95,
+      max_tokens: 1000,
+    }),
+  });
+
+
+  if (!response.ok) {
+    throw new Error(`Ошибка AI-рандомайзера: ${response.status}`);
+  }
+
+  const data = await response.json();
+  const choice = Array.isArray(data?.choices) ? data.choices.at(0) : null;
+  const rawContent = choice?.message?.content || choice?.message?.reasoning_content || '';
+  console.log('[AI Randomizer] Raw AI response:', rawContent);
+
+  // Вырезаем именно первый найденный JSON-объект (jsonMatch!)
+  const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+  if (!jsonMatch || !jsonMatch) {
+    throw new Error('ИИ вернул ответ не в формате JSON');
+  }
+
+  const parsedMovie = JSON.parse(jsonMatch);
+
+  // 2. Сохраняем выпавший фильм в общую таблицу movies (с приоритетом постера Кинопоиска) и получаем movies_id
+  const saveResult = await saveAiMovieRecommendationsService([parsedMovie]);
+  const savedRecord = saveResult.added?.[0] || saveResult.skipped?.[0] || null;
+
+  return {
+    movies_id: savedRecord?.movies_id || null,
+    title: parsedMovie.title_ru || parsedMovie.title,
+    year: Number(parsedMovie.year) || new Date().getFullYear(),
+    genres: Array.isArray(parsedMovie.genres) ? parsedMovie.genres : [],
+    link: parsedMovie.link || '',
+    poster: parsedMovie.poster || '',
+    comment: parsedMovie.comment || '',
+    isAiRandom: true,
+  };
+};
+

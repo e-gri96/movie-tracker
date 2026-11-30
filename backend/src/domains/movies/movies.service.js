@@ -112,20 +112,46 @@ const normalizeMoviePayload = (movie = {}) => {
 export const getAllMoviesService = async () => {
   const sql = `
     SELECT 
+      m.movies_id,
       m.poster,
       m.title,
       m.year,
       ARRAY_AGG(g.name) AS genres,
       m.link,
-      m.comment
+      m.comment,
+      m.is_recommended,
+      m.recommend_comment
     FROM movies m
     INNER JOIN movie_genres mg ON m.movies_id = mg.movies_id
     INNER JOIN genres g ON mg.genres_id = g.genres_id
     GROUP BY m.movies_id
+    ORDER BY m.created_at DESC
   `;
 
   const { rows } = await pool.query(sql);
   return rows;
+};
+
+export const setMovieRecommendationService = async ({
+  movies_id,
+  is_recommended = true,
+  recommend_comment = null,
+}) => {
+  const sql = `
+    UPDATE movies
+    SET is_recommended = $1,
+        recommend_comment = $2
+    WHERE movies_id = $3
+    RETURNING movies_id, title, is_recommended, recommend_comment
+  `;
+
+  const { rows } = await pool.query(sql, [
+    Boolean(is_recommended),
+    recommend_comment ? String(recommend_comment).trim() : null,
+    movies_id,
+  ]);
+
+  return rows[0] || null;
 };
 
 export const getMoviesService = async ({ login }) => {
@@ -153,74 +179,108 @@ export const getMoviesService = async ({ login }) => {
   return rows;
 };
 
-
-export const addMoviesService = async ({ users_id, title, year, link, comment, poster, genres_name, genres }) => {
-  const normalizedTitle = String(title || '').trim();
-  const normalizedYear = Number(year || 0);
-
-  if (!normalizedTitle) {
+export const addMoviesService = async ({
+  users_id,
+  title,
+  year,
+  link = null,
+  comment = null,
+  poster = null,
+  genres = [],
+}) => {
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle) {
     throw new Error('Название фильма обязательно');
   }
 
-  const rawGenres = normalizeGenreList(genres_name || genres);
-  const userId = Number(users_id ?? AI_LIBRARY_USER_ID);
+  // 1. Проверяем наличие фильма в общей библиотеке СТРОГО ПО НАИМЕНОВАНИЮ
+  const existing = await pool.query(
+    `SELECT movies_id, title, year, link, comment, poster
+     FROM movies
+     WHERE LOWER(TRIM(title)) = LOWER(TRIM($1))
+     LIMIT 1`,
+    [cleanTitle]
+  );
 
-  const existingMovieSql = `
-    SELECT movies_id
-    FROM movies
-    WHERE LOWER(TRIM(title)) = LOWER(TRIM($1)) AND users_id = $2
-    LIMIT 1
-  `;
-  const existingMovie = await pool.query(existingMovieSql, [normalizedTitle, userId]);
+  if (existing.rows.length > 0) {
+    const existingMovie = existing.rows.at(0);
 
-  if (existingMovie.rows.length > 0) {
-    return { message: 'Фильм уже есть в библиотеке', inserted: false, movies_id: existingMovie.rows[0].movies_id };
-  }
-
-  const insertMovieSql = `
-    INSERT INTO movies (users_id, title, year, link, comment, poster)
-    VALUES ($1, $2, $3, $4, $5, $6)
-    RETURNING movies_id
-  `;
-
-  const { rows: movieRows } = await pool.query(insertMovieSql, [
-    userId,
-    normalizedTitle,
-    normalizedYear,
-    String(link || '').trim(),
-    String(comment || '').trim(),
-    String(poster || '').trim(),
-  ]);
-
-  const moviesId = movieRows[0].movies_id;
-
-  for (const genre of rawGenres) {
-    const genreListSql = `
-      SELECT genres_id, name
-      FROM public.genres
-    `;
-    const genreResult = await pool.query(genreListSql);
-    const matchedGenre = resolveGenreMatch(genre, genreResult.rows);
-
-    if (!matchedGenre) {
-      continue;
+    if ((!existingMovie.poster && poster) || (!existingMovie.link && link)) {
+      const updated = await pool.query(
+        `UPDATE movies
+         SET poster = COALESCE(NULLIF(poster, ''), $1),
+             link = COALESCE(NULLIF(link, ''), $2)
+         WHERE movies_id = $3
+         RETURNING movies_id, title, year, link, comment, poster`,
+        [poster || null, link || null, existingMovie.movies_id]
+      );
+      const updatedMovie = updated.rows.at(0) || existingMovie;
+      return {
+        movie: updatedMovie,
+        movies_id: updatedMovie.movies_id,
+        inserted: false,
+        alreadyExists: true,
+      };
     }
 
-    const genresId = matchedGenre.genres_id;
-    const existingRelation = await pool.query(
-      `SELECT 1 FROM public.movie_genres WHERE movies_id = $1 AND genres_id = $2 LIMIT 1`,
-      [moviesId, genresId],
-    );
+    return {
+      movie: existingMovie,
+      movies_id: existingMovie.movies_id,
+      inserted: false,
+      alreadyExists: true,
+    };
+  }
 
-    if (existingRelation.rows.length === 0) {
+  // 2. Создаём новую запись в таблице movies
+  const inserted = await pool.query(
+    `INSERT INTO movies (users_id, title, year, link, comment, poster)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING movies_id, title, year, link, comment, poster`,
+    [
+      users_id,
+      cleanTitle,
+      Number(year) || new Date().getFullYear(),
+      link,
+      comment,
+      poster,
+    ]
+  );
+
+  const createdMovie = inserted.rows.at(0);
+
+  // 3. Привязываем жанры через существующую таблицу movie_genres и функцию resolveGenreMatch
+  if (createdMovie?.movies_id) {
+    const { rows: allGenres } = await pool.query(`SELECT genres_id, name FROM genres`);
+    const matchedIds = new Set();
+
+    for (const rawGenre of Array.isArray(genres) ? genres : []) {
+      const match = resolveGenreMatch(rawGenre, allGenres);
+      if (match?.genres_id) {
+        matchedIds.add(match.genres_id);
+      }
+    }
+
+    // Если ни один жанр не совпал со справочником, привязываем первый доступный, чтобы фильм не потерялся в INNER JOIN
+    if (matchedIds.size === 0 && allGenres.length > 0) {
+      matchedIds.add(allGenres.at(0).genres_id);
+    }
+
+    for (const genreId of matchedIds) {
       await pool.query(
-        `INSERT INTO public.movie_genres (movies_id, genres_id, created_at) VALUES ($1, $2, NOW())`,
-        [moviesId, genresId],
+        `INSERT INTO movie_genres (movies_id, genres_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [createdMovie.movies_id, genreId]
       );
     }
   }
 
-  return { message: 'Фильм успешно добавлен', inserted: true, movies_id: moviesId };
+  return {
+    movie: createdMovie,
+    movies_id: createdMovie.movies_id,
+    inserted: true,
+    alreadyExists: false,
+  };
 };
 
 export const saveAiMovieRecommendationsService = async (movies = []) => {
@@ -238,64 +298,50 @@ export const saveAiMovieRecommendationsService = async (movies = []) => {
       continue;
     }
 
+    const targetYear = normalizedMovie.year || new Date().getFullYear();
+
+    // Приоритетно берём постер с Кинопоиска, а если там нет — из TMDB
+    const mediaMeta = await resolveBestPosterAndLink(
+      normalizedMovie.title,
+      targetYear,
+      normalizedMovie.poster,
+      normalizedMovie.link
+    );
+
     const payload = {
       users_id: AI_LIBRARY_USER_ID,
       title: normalizedMovie.title,
-      year: normalizedMovie.year || new Date().getFullYear(),
-      link: normalizedMovie.link,
+      year: targetYear,
+      link: mediaMeta.link || normalizedMovie.link,
       comment: normalizedMovie.comment,
-      poster: normalizedMovie.poster,
+      poster: mediaMeta.poster || normalizedMovie.poster,
       genres: normalizedMovie.genres,
     };
 
-    for (const movie of movies) {
-      const normalizedMovie = normalizeMoviePayload(movie);
+    const result = await addMoviesService(payload);
 
-      if (!normalizedMovie.title) {
-        continue;
-      }
-
-      const targetYear = normalizedMovie.year || new Date().getFullYear();
-
-      // Приоритетно берём постер с Кинопоиска, а если там нет — из TMDB
-      const mediaMeta = await resolveBestPosterAndLink(
-        normalizedMovie.title,
-        targetYear,
-        normalizedMovie.poster,
-        normalizedMovie.link
-      );
-
-      const payload = {
-        users_id: AI_LIBRARY_USER_ID,
+    if (result.inserted) {
+      saved.push({
+        movies_id: result.movies_id,
         title: normalizedMovie.title,
-        year: targetYear,
-        link: mediaMeta.link || normalizedMovie.link,
-        comment: normalizedMovie.comment,
-        poster: mediaMeta.poster || normalizedMovie.poster,
+        year: payload.year,
+        poster: payload.poster,
+        link: payload.link,
         genres: normalizedMovie.genres,
-      };
-
-      const result = await addMoviesService(payload);
-
-      if (result.inserted) {
-        saved.push({
-          movies_id: result.movies_id,
-          title: normalizedMovie.title,
-          year: payload.year,
-          genres: normalizedMovie.genres,
-        });
-      } else {
-        skipped.push({
-          movies_id: result.movies_id,
-          title: normalizedMovie.title,
-          year: payload.year,
-          reason: 'already_exists',
-        });
-      }
+      });
+    } else {
+      skipped.push({
+        movies_id: result.movies_id,
+        title: normalizedMovie.title,
+        year: payload.year,
+        poster: result.movie?.poster || payload.poster,
+        link: result.movie?.link || payload.link,
+        reason: 'already_exists',
+      });
     }
-
-    return { added: saved, skipped };
   }
+
+  return { added: saved, skipped };
 };
 
 export const addRatingsService = async ({ movies_id, users_id, screenplay, directing, acting, atmosphere, sound, emotional_impact, comment }) => {
@@ -322,61 +368,46 @@ export const updateStatusService = async ({ movies_id, users_id, status }) => {
 const WATCH_STATUSES = ['planned', 'watching', 'watched', 'abandoned'];
 const DEFAULT_WATCH_STATUS = 'planned';
 
-export const addWatchHistoryService = async ({
-  movies_id,
-  users_id,
-  status = DEFAULT_WATCH_STATUS,
-  started_at = null,
-  finished_at = null,
-}) => {
-  const normalizedMovieId = Number(movies_id);
-  const normalizedUserId = Number(users_id);
-
-  if (!normalizedMovieId || !normalizedUserId) {
-    throw new Error('movies_id и users_id обязательны для watch_history');
-  }
-
-  const normalizedStatus = String(status || '').trim() || DEFAULT_WATCH_STATUS;
-  if (!WATCH_STATUSES.includes(normalizedStatus)) {
-    throw new Error(
-      `Недопустимый status: "${normalizedStatus}". Разрешено: ${WATCH_STATUSES.join(', ')}`
-    );
-  }
-
-  const existing = await pool.query(
-    `SELECT watch_history_id
-       FROM public.watch_history
-      WHERE movies_id = $1 AND users_id = $2
-      LIMIT 1`,
-    [normalizedMovieId, normalizedUserId],
+export const addWatchHistoryService = async ({ movies_id, users_id, status = 'planned' }) => {
+  // 1. Узнаём точное название фильма по переданному movies_id
+  const movieRes = await pool.query(
+    `SELECT title FROM movies WHERE movies_id = $1 LIMIT 1`,
+    [movies_id]
   );
 
-  if (existing.rows.length > 0) {
-    return {
-      message: 'Запись уже существует',
-      watch_history_id: existing.rows[0].watch_history_id,
-      inserted: false,
-    };
+  const movieTitle = movieRes.rows.at(0)?.title || '';
+
+  // 2. Проверяем наличие фильма у этого пользователя СТРОГО ПО НАЗВАНИЮ (без учёта регистра и пробелов)
+  if (movieTitle) {
+    const existingByTitle = await pool.query(
+      `SELECT wh.*
+       FROM watch_history wh
+       JOIN movies m ON m.movies_id = wh.movies_id
+       WHERE wh.users_id = $1
+         AND LOWER(TRIM(m.title)) = LOWER(TRIM($2))
+       LIMIT 1`,
+      [users_id, movieTitle]
+    );
+
+    if (existingByTitle.rows.length > 0) {
+      return {
+        ...existingByTitle.rows.at(0),
+        alreadyExists: true,
+      };
+    }
   }
 
-  const sql = `
-    INSERT INTO public.watch_history
-      (movies_id, users_id, status, started_at, finished_at, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-    RETURNING watch_history_id
-  `;
-
-  const { rows } = await pool.query(sql, [
-    normalizedMovieId,
-    normalizedUserId,
-    normalizedStatus,
-    started_at || null,
-    finished_at || null,
-  ]);
+  // 3. Если фильма с таким названием у пользователя ещё нет — добавляем
+  const inserted = await pool.query(
+    `INSERT INTO watch_history (users_id, movies_id, status)
+     VALUES ($1, $2, $3)
+     RETURNING *`,
+    [users_id, movies_id, status]
+  );
 
   return {
-    message: 'Запись добавлена в watch_history',
-    watch_history_id: rows[0].watch_history_id,
-    inserted: true,
+    ...inserted.rows.at(0),
+    alreadyExists: false,
   };
 };
+
