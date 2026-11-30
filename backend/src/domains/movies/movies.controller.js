@@ -5,6 +5,7 @@ import {
   addRatingsService,
   updateStatusService,
   addWatchHistoryService,
+  setMovieRecommendationService
 } from './movies.service.js';
 
 export const getAllMoviesController = async (req, res) => {
@@ -80,3 +81,27 @@ export const addWatchHistoryController = async (req, res) => {
     return res.status(500).json({ error: 'Ошибка добавления фильма в карточку' });
   }
 }
+
+export const setMovieRecommendationController = async (req, res) => {
+  try {
+    const movies_id = Number(req.params.id || req.body?.movies_id);
+    if (!movies_id) {
+      return res.status(400).json({ error: 'Не указан ID фильма' });
+    }
+
+    const result = await setMovieRecommendationService({
+      movies_id,
+      is_recommended: req.body?.is_recommended ?? true,
+      recommend_comment: req.body?.recommend_comment ?? null,
+    });
+
+    if (!result) {
+      return res.status(404).json({ error: 'Фильм не найден' });
+    }
+
+    return res.status(200).json(result);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка обновления рекомендации' });
+  }
+};

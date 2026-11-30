@@ -1,4 +1,4 @@
-import { processChatRequest, createChatSessionService, saveChatMessageService, getChatHistoryService } from './chat.service.js';
+import { processChatRequest, createChatSessionService, saveChatMessageService, getChatHistoryService, getRandomAiMovieService } from './chat.service.js';
 
 export const chatWithLLMController = async (req, res) => {
   try {
@@ -60,5 +60,14 @@ export const getChatHistoryController = async (req, res) => {
   } catch (err) {
     console.error('❌ ОШИБКА PG ПРИ ПОЛУЧЕНИИ ИСТОРИИ:', err.message);
     return res.status(500).json({ error: 'Не удалось загрузить историю чата' });
+  }
+};
+
+export const getRandomAiMovieController = async (req, res, next) => {
+  try {
+    const movie = await getRandomAiMovieService();
+    res.json(movie);
+  } catch (error) {
+    next(error);
   }
 };
