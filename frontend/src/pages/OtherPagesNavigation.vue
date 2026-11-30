@@ -53,27 +53,112 @@
         <Transition name="modal">
             <div v-if="showModal && !isIntro" class="modal-overlay" @click.self="closeModal">
                 <div class="modal">
-                    <button class="modal-close" @click="closeModal">✕</button>
-                    <p class="modal-eyebrow">Кино-терминал</p>
-                    <h2 class="modal-title">{{ isLoginMode ? 'Авторизация' : 'Регистрация' }}</h2>
-                    <form @submit.prevent="handleSubmit" class="modal-form">
-                        <input v-model="form.login" type="text" placeholder="Логин" class="modal-input" required />
-                        <input v-model="form.password" type="password" placeholder="Пароль" class="modal-input" required />
-                        
-                        <template v-if="!isLoginMode">
-                            <input v-model="form.secret_question" type="text" placeholder="Секретный вопрос" class="modal-input" required />
-                            <input v-model="form.secret_answer" type="text" placeholder="Ответ на секретный вопрос" class="modal-input" required />
-                        </template>
+                <button class="modal-close" @click="closeModal">✕</button>
+                <p class="modal-eyebrow">Кино-терминал</p>
+                <h2 class="modal-title">
+                    {{
+                        modalMode === 'login'
+                            ? 'Авторизация'
+                            : modalMode === 'register'
+                            ? 'Регистрация'
+                            : 'Восстановление пароля'
+                    }}
+                </h2>
 
-                        <button type="submit" class="modal-submit" :disabled="loading">
-                            {{ loading ? 'Загрузка...' : (isLoginMode ? 'Войти' : 'Зарегистрироваться') }}
-                        </button>
-                        <p v-if="error" class="modal-error">{{ error }}</p>
-                    </form>
-                    <p class="toggle-link" @click="toggleMode">
-                        {{ isLoginMode ? 'Нет аккаунта? Зарегистрироваться' : 'Уже есть аккаунт? Войти' }}
-                    </p>
+                <form @submit.prevent="handleSubmit" class="modal-form">
+                    <input
+                        v-model="form.login"
+                        type="text"
+                        placeholder="Логин"
+                        class="modal-input"
+                        :disabled="modalMode === 'reset' && !!fetchedQuestion"
+                        required
+                    />
+
+                    <!-- РЕЖИМ ВХОДА И РЕГИСТРАЦИИ -->
+                    <template v-if="modalMode !== 'reset'">
+                        <input
+                            v-model="form.password"
+                            type="password"
+                            placeholder="Пароль"
+                            class="modal-input"
+                            required
+                        />
+
+                        <template v-if="modalMode === 'register'">
+                            <div class="select-wrapper">
+                                <select v-model="form.secret_question" class="modal-input modal-select" required>
+                                    <option value="" disabled>Выберите секретный вопрос</option>
+                                    <option v-for="q in secretQuestions" :key="q" :value="q">
+                                        {{ q }}
+                                    </option>
+                                </select>
+                            </div>
+                            <input
+                                v-model="form.secret_answer"
+                                type="text"
+                                placeholder="Ответ на секретный вопрос"
+                                class="modal-input"
+                                required
+                            />
+                        </template>
+                    </template>
+
+                    <!-- РЕЖИМ ВОССТАНОВЛЕНИЯ ПАРОЛЯ (ШАГ 2: ВОПРОС ПОЛУЧЕН) -->
+                    <template v-else-if="fetchedQuestion">
+                        <div class="secret-question-box">
+                            <span class="secret-question-label">Секретный вопрос:</span>
+                            <p class="secret-question-text">{{ fetchedQuestion }}</p>
+                        </div>
+                        <input
+                            v-model="form.secret_answer"
+                            type="text"
+                            placeholder="Ваш ответ"
+                            class="modal-input"
+                            required
+                        />
+                        <input
+                            v-model="form.password"
+                            type="password"
+                            placeholder="Новый пароль"
+                            class="modal-input"
+                            required
+                        />
+                    </template>
+
+                    <button type="submit" class="modal-submit" :disabled="loading">
+                        {{
+                            loading
+                                ? 'Загрузка...'
+                                : modalMode === 'login'
+                                ? 'Войти'
+                                : modalMode === 'register'
+                                    ? 'Зарегистрироваться'
+                                    : fetchedQuestion
+                                    ? 'Сбросить пароль и войти'
+                                    : 'Найти аккаунт'
+                        }}
+                    </button>
+
+                    <p v-if="error" class="modal-error">{{ error }}</p>
+                </form>
+
+                    <!-- Ссылки переключения режимов -->
+                    <div class="modal-links">
+                        <p v-if="modalMode === 'login'" class="toggle-link" @click="switchMode('reset')">
+                            Забыли пароль?
+                        </p>
+
+                        <p v-if="modalMode === 'login'" class="toggle-link" @click="switchMode('register')">
+                            Нет аккаунта? Зарегистрироваться
+                        </p>
+
+                        <p v-else class="toggle-link" @click="switchMode('login')">
+                            {{ modalMode === 'reset' ? 'Вспомнили пароль? Войти' : 'Уже есть аккаунт? Войти' }}
+                        </p>
+                    </div>
                 </div>
+
             </div>
         </Transition>
     </div>
@@ -83,9 +168,10 @@
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuth } from '@/composables/useAuth';
+import { authApi } from '@/api/authApi';
 import { useIntroState } from '@/composables/useIntroState';
 
-const { login, register, logout, isAuthenticated: isAuthEnabled } = useAuth();
+const { login, register, resetPassword, logout, isAuthenticated: isAuthEnabled } = useAuth();
 
 const router = useRouter();
 const route = useRoute();
@@ -106,6 +192,7 @@ const error = ref('');
 const isLoginMode = ref(true);
 const justAuthorized = ref(false);
 
+
 watch(isAuthModalRequested, (requested) => {
     if (requested) {
         openModal();
@@ -119,6 +206,101 @@ const form = ref({
     secret_question: '',
     secret_answer: '',
 });
+
+// Вместо const isLoginMode = ref(true):
+const modalMode = ref<'login' | 'register' | 'reset'>('login');
+const fetchedQuestion = ref('');
+
+const secretQuestions = [
+    'Любимый фильм детства?',
+    'Имя первого домашнего питомца?',
+    'Ваша девичья фамилия?',
+    'Город, в котором вы родились?',
+    'Любимый режиссёр?',
+    'Марка вашей первой машины?',
+    'Фамилия актера, который бесит?'
+];
+
+const resetFormFields = () => {
+    form.value.login = '';
+    form.value.password = '';
+    form.value.secret_question = '';
+    form.value.secret_answer = '';
+    fetchedQuestion.value = '';
+    error.value = '';
+};
+
+const closeModal = () => {
+    showModal.value = false;
+    modalMode.value = 'login';
+    resetFormFields();
+    consumePendingRedirect();
+};
+
+const switchMode = (mode: 'login' | 'register' | 'reset') => {
+    modalMode.value = mode;
+    fetchedQuestion.value = '';
+    form.value.password = '';
+    form.value.secret_question = '';
+    form.value.secret_answer = '';
+    error.value = '';
+};
+
+const handleSubmit = async () => {
+    loading.value = true;
+    error.value = '';
+
+    try {
+        // Шаг 1 восстановления пароля: получаем секретный вопрос по логину
+        if (modalMode.value === 'reset' && !fetchedQuestion.value) {
+            const res = await authApi.getSecretQuestion({ login: form.value.login.trim() });
+            fetchedQuestion.value = res.secret_question;
+            return;
+        }
+
+        if (modalMode.value === 'login') {
+            await login({
+                login: form.value.login,
+                password: form.value.password,
+            });
+        } else if (modalMode.value === 'register') {
+            await register({
+                login: form.value.login,
+                password: form.value.password,
+                secret_question: form.value.secret_question,
+                secret_answer: form.value.secret_answer,
+            });
+        } else if (modalMode.value === 'reset' && fetchedQuestion.value) {
+            await resetPassword({
+                login: form.value.login,
+                password: form.value.password,
+                secret_answer: form.value.secret_answer,
+            });
+        }
+
+        justAuthorized.value = true;
+        const redirectTarget = consumePendingRedirect();
+        closeModal();
+
+        if (redirectTarget) {
+            router.push({
+                path: redirectTarget.path,
+                query: redirectTarget.prompt ? { prompt: redirectTarget.prompt } : undefined,
+            });
+        }
+
+        setTimeout(() => {
+            justAuthorized.value = false;
+        }, 3500);
+
+        await nextTick();
+        resetFormFields();
+    } catch (err: any) {
+        error.value = err?.response?.data?.error || err.message || 'Что-то пошло не так';
+    } finally {
+        loading.value = false;
+    }
+};
 
 const menuItems = [
     { path: '/', label: 'Главная' },
@@ -188,67 +370,9 @@ const openModal = () => {
     error.value = '';
 };
 
-const closeModal = () => {
-    showModal.value = false;
-    form.value.login = '';
-    form.value.password = '';
-    form.value.secret_question = '';
-    form.value.secret_answer = '';
-    error.value = '';
-    consumePendingRedirect();
-};
-
 const toggleMode = () => {
     isLoginMode.value = !isLoginMode.value;
     error.value = '';
-};
-
-const handleSubmit = async () => {
-    loading.value = true;
-    error.value = '';
-
-    try {
-        if (isLoginMode.value) {
-            await login({
-                login: form.value.login,
-                password: form.value.password,
-            });
-        } else {
-            await register({
-                login: form.value.login,
-                password: form.value.password,
-                secret_question: form.value.secret_question,
-                secret_answer: form.value.secret_answer,
-            });
-        }
-
-        justAuthorized.value = true;
-
-        const redirectTarget = consumePendingRedirect();
-        closeModal();
-
-        if (redirectTarget) {
-            router.push({
-                path: redirectTarget.path,
-                query: redirectTarget.prompt ? { prompt: redirectTarget.prompt } : undefined,
-            });
-        }
-
-
-        setTimeout(() => {
-            justAuthorized.value = false;
-        }, 3500);
-
-        await nextTick();
-        form.value.login = '';
-        form.value.password = '';
-        form.value.secret_question = '';
-        form.value.secret_answer = '';
-    } catch (err: any) {
-        error.value = err.message || 'Что-то пошло не так';
-    } finally {
-        loading.value = false;
-    }
 };
 
 const handleOutsideClick = (e: MouseEvent) => {
@@ -843,4 +967,79 @@ opacity: 1;
 transform: translateY(0) scale(1);
 }
 }
+
+.select-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.select-wrapper::after {
+    content: '▾';
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: rgba(155, 210, 255, 0.75);
+    font-size: 13px;
+    pointer-events: none;
+}
+
+.modal-select {
+    width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 36px;
+    cursor: pointer;
+}
+
+.modal-select:invalid {
+    color: rgba(220, 232, 248, 0.28);
+}
+
+.modal-select option {
+    background-color: #0e152b;
+    color: #edf6ff;
+}
+
+.modal-select option:disabled {
+    color: rgba(220, 232, 248, 0.4);
+}
+
+/*----*/
+.secret-question-box {
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: rgba(16, 24, 48, 0.72);
+    border: 1px solid rgba(155, 195, 255, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.secret-question-label {
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #9beeff;
+}
+
+.secret-question-text {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #ffffff;
+}
+
+.modal-links {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.modal-links .toggle-link {
+    margin-top: 0;
+}
+
+
 </style>
