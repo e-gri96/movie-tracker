@@ -411,3 +411,12 @@ export const addWatchHistoryService = async ({ movies_id, users_id, status = 'pl
   };
 };
 
+export const getUserRatingsService = async ({ users_id }) => {
+  const sql = `
+    SELECT ratings_id, movies_id, screenplay, directing, acting, atmosphere, sound, emotional_impact, comment
+    FROM ratings
+    WHERE users_id = $1
+  `;
+  const { rows } = await pool.query(sql, [users_id]);
+  return rows;
+};

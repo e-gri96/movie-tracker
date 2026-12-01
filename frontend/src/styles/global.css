@@ -4,10 +4,11 @@
     box-sizing: border-box;
 }
 
-html, body, #app {
+html,
+body,
+#app {
     width: 100%;
-    height: 100%;
     background: #0d0d0d;
-    overflow: hidden;
+    overflow-x: hidden;
     font-family: system-ui, sans-serif;
 }
