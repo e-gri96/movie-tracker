@@ -255,7 +255,7 @@ export const processChatRequest = async ({ message, history = [], userName, sess
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
 
-  const result = await getLLMResponse(messages, 'deepseek-ai/DeepSeek-V4-Flash', (reasoningChunk) => {
+  const result = await getLLMResponse(messages, 'GigaChat/GigaChat-4-708B-A41', (reasoningChunk) => {
     res.write(`data: ${JSON.stringify({ type: 'thinking', chunk: reasoningChunk })}\n\n`);
   });
 

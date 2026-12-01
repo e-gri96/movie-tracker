@@ -3,9 +3,10 @@ import OpenAI from 'openai';
 
 const CLOUD_RU_AI_URL = process.env.CLOUD_RU_AI_URL;
 const CLOUD_RU_AI_KEY = process.env.CLOUD_RU_AI_KEY || '';
+const CLOUD_RU_AI_MODEL = process.env.CLOUD_RU_AI_MODEL
 
 // Добавили третий аргумент — коллбэк onThinking для стриминга мыслей
-export const getLLMResponse = async (messages, model = 'deepseek-ai/DeepSeek-V4-Flash', onThinking = null) => {
+export const getLLMResponse = async (messages, model = CLOUD_RU_AI_MODEL, onThinking = null) => {
     if (!CLOUD_RU_AI_KEY) {
         console.warn('Warning: CLOUD_RU_AI_KEY is not defined in environment variables.');
     }

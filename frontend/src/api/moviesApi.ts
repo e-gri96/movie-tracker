@@ -7,6 +7,7 @@ export interface WatchHistoryPayload {
 }
 
 export interface UserMovie {
+  movies_id: number;
   poster?: string | null;
   title: string;
   year?: number | null;
@@ -74,5 +75,18 @@ export const moviesApi = {
       is_recommended: boolean;
       recommend_comment: string | null;
     }>(`/movies/${movieId}/recommend`, payload),
+  addRatings: (payload: {
+    movies_id: number;
+    users_id: number;
+    screenplay: number;
+    directing: number;
+    acting: number;
+    atmosphere: number;
+    sound: number;
+    emotional_impact: number;
+    comment?: string | null;
+  }) => api.post<{ message: string }>('/movies/ratings', payload),
+  getUserRatings: () =>
+    api.get<Array<{ ratings_id: number; movies_id: number; comment?: string | null }>>('/movies/ratings'),
 
 };

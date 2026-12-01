@@ -305,6 +305,7 @@ const handleSubmit = async () => {
 const menuItems = [
     { path: '/', label: 'Главная' },
     { path: '/ai-chat', label: 'AI-чат' },
+    { path: '/profile', label: 'Профиль' },
     { path: 'logout', label: 'Выйти' },
 ];
 
@@ -346,15 +347,15 @@ const handlePowerClick = () => {
     }
 };
 
-const handleMenuClick = (path: string) => {
+const handleMenuClick = async (path: string) => {
     showMenu.value = false;
     
     if (path === 'logout') {
         logout();
         if (route.path !== '/') {
-            router.push('/');
+            await router.push('/');
         }
-        window.location.reload();
+        isIntro.value = true;
         return;
     }
     
@@ -364,6 +365,7 @@ const handleMenuClick = (path: string) => {
     
     router.push(path);
 };
+
 
 const openModal = () => {
     showModal.value = true;

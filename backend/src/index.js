@@ -7,6 +7,7 @@ import chatRoutes from './routes/chat.routes.js';
 import moviesRoutes from './routes/movies.routes.js';
 import genresRoutes from './routes/genres.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import profileRouter from './routes/profile.routes.js';
 
 dotenv.config();
 
@@ -27,9 +28,11 @@ app.use('/api/auth', authRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/movies', moviesRoutes);
 app.use('/api', genresRoutes);
+app.use('/api/profile', profileRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
+
 
 // =============================================
 // ЗАПУСК СЕРВЕРА ПОСЛЕ ГОТОВНОСТИ ТУННЕЛЯ

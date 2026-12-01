@@ -5,7 +5,8 @@ import {
   addRatingsService,
   updateStatusService,
   addWatchHistoryService,
-  setMovieRecommendationService
+  setMovieRecommendationService,
+  getUserRatingsService
 } from './movies.service.js';
 
 export const getAllMoviesController = async (req, res) => {
@@ -103,5 +104,16 @@ export const setMovieRecommendationController = async (req, res) => {
   } catch (err) {
     console.log(err);
     return res.status(500).json({ error: 'Ошибка обновления рекомендации' });
+  }
+};
+
+export const getUserRatingsController = async (req, res) => {
+  try {
+    const users_id = req.user?.users_id;
+    const rows = await getUserRatingsService({ users_id });
+    return res.status(200).json(rows);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка получения оценок пользователя' });
   }
 };
