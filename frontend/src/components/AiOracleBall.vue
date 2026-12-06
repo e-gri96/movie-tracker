@@ -77,8 +77,6 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { moviesApi, type CatalogMovie, type UserMovie  } from '@/api/moviesApi';
 import { useAuth } from '@/composables/useAuth';
 
-
-
 type OracleMovie = CatalogMovie & {
   isAiRandom?: boolean;
 };
@@ -295,19 +293,38 @@ const triggerOracle = async () => {
 
   try {
     const aiMovie = await moviesApi.getRandomAiMovie();
-    movie.value = {
+
+    // Нормализуем поля: если пришёл undefined — подставляем null
+    const pickedMovie: OracleMovie = {
       ...aiMovie,
-      movies_id: aiMovie.movies_id ?? undefined,
+      movies_id: aiMovie.movies_id ?? '',
+      poster: aiMovie.poster ?? null,
+      link: aiMovie.link ?? null,
+      comment: aiMovie.comment ?? null,
+      genres: Array.isArray(aiMovie.genres) ? aiMovie.genres : [],
       isAiRandom: true,
     };
-    emit('movie-picked', movie.value);
+
+    movie.value = pickedMovie;
+    // Передаем pickedMovie, у него гарантированно тип OracleMovie (не null)
+    emit('movie-picked', pickedMovie);
   } catch {
     try {
       const all = await moviesApi.getAllMovies();
       if (Array.isArray(all) && all.length > 0) {
         const pick = all[Math.floor(Math.random() * all.length)]!;
-        movie.value = { ...pick, isAiRandom: true };
-        emit('movie-picked', movie.value);
+        
+        const fallbackMovie: OracleMovie = {
+          ...pick,
+          poster: pick.poster ?? null,
+          link: pick.link ?? null,
+          comment: pick.comment ?? null,
+          isAiRandom: true,
+        };
+
+        movie.value = fallbackMovie;
+        // Передаем fallbackMovie (гарантированно не null)
+        emit('movie-picked', fallbackMovie);
       }
     } catch {
       // ignore
