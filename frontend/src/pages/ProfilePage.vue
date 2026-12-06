@@ -5,26 +5,26 @@
       <aside class="ai-discuss-sidebar">
         <div class="oracle-sphere-box">
           <div class="sphere-stage">
-                <canvas ref="sphereCanvasRef" class="profile-core-canvas" width="260" height="260" />
-            </div>
+            <canvas ref="sphereCanvasRef" class="profile-core-canvas" width="260" height="260" />
+          </div>
 
           <div class="sphere-caption">
             <div class="sphere-caption-top">
-                <span class="hud-eyebrow">CINEMA CRITIC AI // DIALOGUE MODE</span>
-                <button
+              <span class="hud-eyebrow">CINEMA CRITIC AI // DIALOGUE MODE</span>
+              <button
                 v-if="chatMessages.length > 1"
                 type="button"
                 class="chat-clear-btn"
                 @click="clearDiscussionHistory"
-                >
+              >
                 Очистить
-                </button>
+              </button>
             </div>
             <h2 class="sphere-title">Киноклуб с нейросетью</h2>
             <p class="sphere-sub">
-                Обсудите сюжет, скрытые смыслы, концовку или персонажей любого фильма
+              Обсудите сюжет, скрытые смыслы, концовку или персонажей любого фильма
             </p>
-            </div>
+          </div>
         </div>
 
         <div class="mini-chat-card">
@@ -107,25 +107,69 @@
         </header>
 
         <div class="top-panels-grid">
-          <!-- БЛОК 1: ЛИЧНАЯ ИНФОРМАЦИЯ -->
-          <section class="glass-panel">
-            <div class="panel-head">
-              <span class="panel-kicker">IDENTITY MATRIX</span>
-              <h2 class="panel-title">Личная информация</h2>
+          <!-- БЛОК 1: КАРТОЧКА ЛИЧНЫХ ДАННЫХ (ПРОСМОТР / РЕДАКТИРОВАНИЕ) -->
+          <section class="glass-panel profile-identity-panel">
+            <div class="panel-head-row">
+              <div>
+                <span class="panel-kicker">IDENTITY MATRIX</span>
+                <h2 class="panel-title">Личное досье</h2>
+              </div>
+              <button
+                v-if="!isEditingProfile"
+                type="button"
+                class="btn-action-trigger"
+                @click="enterProfileEdit"
+              >
+                ✎ Редактировать
+              </button>
             </div>
 
-            <div class="identity-hero">
-              <div class="avatar-ring">
-                <img v-if="profileForm.avatar_url" :src="profileForm.avatar_url" alt="Avatar" class="avatar-img" />
-                <span v-else class="avatar-initials">{{ avatarInitials }}</span>
+            <!-- РЕЖИМ 1: ЛАКОНИЧНАЯ КАРТОЧКА ПРОФИЛЯ ПО УМОЛЧАНИЮ -->
+            <div v-if="!isEditingProfile" class="dossier-display-card">
+              <div class="dossier-top">
+                <div class="avatar-ring-large">
+                  <img
+                    v-if="effectiveAvatar && !avatarLoadError"
+                    :src="effectiveAvatar"
+                    alt="Avatar"
+                    class="avatar-img"
+                    referrerpolicy="no-referrer"
+                    crossorigin="anonymous"
+                    @error="avatarLoadError = true"
+                  />
+                  <span v-else class="avatar-initials-large">{{ avatarInitials }}</span>
+                </div>
+
+                <div class="dossier-titles">
+                  <h3 class="resident-name">
+                    {{ profileForm.display_name || user?.login || 'Безымянный Резидент' }}
+                  </h3>
+                  <div class="resident-sub-meta">
+                    <span class="resident-tag">@{{ user?.login || 'guest' }}</span>
+                    <span class="resident-dot">•</span>
+                    <span class="resident-id">ID: #{{ user?.users_id || '—' }}</span>
+                  </div>
+                </div>
               </div>
-              <div class="identity-meta">
-                <span class="identity-login">@{{ user?.login || 'guest' }}</span>
-                <span class="identity-id">ID ТЕРМИНАЛА: #{{ user?.users_id || '—' }}</span>
+
+              <div class="dossier-specs-list">
+                <div class="spec-row">
+                  <span class="spec-label">Любимый жанр</span>
+                  <span v-if="profileForm.favorite_genre" class="genre-pill-highlight">
+                    {{ profileForm.favorite_genre }}
+                  </span>
+                  <span v-else class="spec-placeholder">Не указан</span>
+                </div>
+
+                <div v-if="profileForm.bio" class="spec-bio-block">
+                  <span class="spec-label">О киновкусах</span>
+                  <p class="spec-bio-text">{{ profileForm.bio }}</p>
+                </div>
               </div>
             </div>
 
-            <form class="hud-form" @submit.prevent="saveProfileInfo">
+            <!-- РЕЖИМ 2: ФОРМА РЕДАКТИРОВАНИЯ -->
+            <form v-else class="hud-form" @submit.prevent="saveProfileInfo">
               <div class="form-row">
                 <label class="field-label">Отображаемое имя (позывной)</label>
                 <input
@@ -154,6 +198,7 @@
                     type="url"
                     placeholder="https://..."
                     class="hud-input"
+                    @input="avatarLoadError = false"
                   />
                 </div>
               </div>
@@ -170,31 +215,52 @@
 
               <div class="panel-footer">
                 <button type="submit" class="btn-neon-primary" :disabled="savingProfile">
-                  {{ savingProfile ? 'Сохранение...' : 'Сохранить досье' }}
+                  {{ savingProfile ? 'Сохранение...' : 'Сохранить' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn-neon-ghost"
+                  :disabled="savingProfile"
+                  @click="cancelProfileEdit"
+                >
+                  Отмена
                 </button>
                 <span v-if="profileMessage" class="status-msg is-ok">{{ profileMessage }}</span>
+                <span v-if="profileError" class="status-msg is-err">{{ profileError }}</span>
               </div>
             </form>
           </section>
 
-          <!-- БЛОК 2: НАСТРОЙКИ БЕЗОПАСНОСТИ -->
-          <section class="glass-panel">
-            <div class="panel-head">
-              <span class="panel-kicker">SECURITY & ACCESS</span>
-              <h2 class="panel-title">Настройки доступа</h2>
+          <!-- БЛОК 2: НАСТРОЙКИ ДОСТУПА (ЗАЩИЩЕННЫЕ ПО УМОЛЧАНИЮ) -->
+          <section class="glass-panel security-panel">
+            <div class="panel-head-row">
+              <div>
+                <span class="panel-kicker">SECURITY & ACCESS</span>
+                <h2 class="panel-title">Ключи доступа</h2>
+              </div>
+              <button
+                v-if="!isEditingSecurity"
+                type="button"
+                class="btn-action-trigger"
+                @click="isEditingSecurity = true"
+              >
+                🔒 Изменить
+              </button>
             </div>
 
-            <form class="hud-form" @submit.prevent="saveSecurity">
-              <div class="form-row">
-                <label class="field-label">Текущий пароль (для подтверждения) *</label>
-                <input
-                  v-model="securityForm.current_password"
-                  type="password"
-                  placeholder="Введите текущий пароль"
-                  class="hud-input"
-                  required
-                />
+            <!-- СОСТОЯНИЕ ПО УМОЛЧАНИЮ (ПРОСМОТР) -->
+            <div v-if="!isEditingSecurity" class="security-idle-view">
+              <div class="security-shield-indicator">
+                <div class="shield-icon">🛡️</div>
+                <div class="shield-text">
+                  <span class="shield-status">Протокол защиты активен</span>
+                  <span class="shield-hint">Пароль и секретный вопрос зашифрованы</span>
+                </div>
               </div>
+            </div>
+
+            <!-- ФОРМА ИЗМЕНЕНИЯ ДОСТУПА -->
+            <form v-else class="hud-form" @submit.prevent="saveSecurity">
 
               <div class="form-row">
                 <label class="field-label">Новый пароль (оставьте пустым, если не меняете)</label>
@@ -227,7 +293,15 @@
 
               <div class="panel-footer">
                 <button type="submit" class="btn-neon-ghost" :disabled="savingSecurity">
-                  {{ savingSecurity ? 'Обновление...' : 'Обновить ключи доступа' }}
+                  {{ savingSecurity ? 'Обновление...' : 'Обновить' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn-neon-ghost"
+                  :disabled="savingSecurity"
+                  @click="isEditingSecurity = false"
+                >
+                  Скрыть
                 </button>
                 <span v-if="securityMessage" class="status-msg is-ok">{{ securityMessage }}</span>
                 <span v-if="securityError" class="status-msg is-err">{{ securityError }}</span>
@@ -286,10 +360,6 @@
                 </span>
               </div>
 
-              <p v-if="latestActiveMovie.comment" class="latest-movie-comment">
-                {{ latestActiveMovie.comment }}
-              </p>
-
               <div class="latest-actions">
                 <button
                   v-if="latestActiveMovie.status !== 'watching'"
@@ -318,13 +388,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useAuth } from '@/composables/useAuth';
 import { moviesApi, type UserMovie } from '@/api/moviesApi';
 import { profileApi } from '@/api/profileApi';
 import { api } from '@/api/client';
 
-type ProfileMovie = UserMovie & { movies_id: number };
+type ProfileMovie = UserMovie & { movies_id: string };
 
 interface DiscussMessage {
   role: 'user' | 'assistant';
@@ -337,8 +407,12 @@ const userMovies = ref<ProfileMovie[]>([]);
 const loadingMovies = ref(false);
 const updatingLatestStatus = ref(false);
 
-const savingProfile = ref(false);
-const profileMessage = ref('');
+// Режимы редактирования (по умолчанию false)
+const isEditingProfile = ref(false);
+const isEditingSecurity = ref(false);
+
+const avatarLoadError = ref(false);
+
 const profileForm = reactive({
   display_name: '',
   bio: '',
@@ -346,11 +420,38 @@ const profileForm = reactive({
   avatar_url: '',
 });
 
+// Кэш для отмены редактирования
+const profileBackup = ref({ ...profileForm });
+
+const enterProfileEdit = () => {
+  profileBackup.value = { ...profileForm };
+  isEditingProfile.value = true;
+};
+
+const cancelProfileEdit = () => {
+  Object.assign(profileForm, profileBackup.value);
+  avatarLoadError.value = false;
+  isEditingProfile.value = false;
+};
+
+// Единый источник ссылки на аватар с учётом возможных вариаций ключей
+const effectiveAvatar = computed(() => {
+  return (
+    profileForm.avatar_url ||
+    (user.value as any)?.avatar_url ||
+    (user.value as any)?.avatar ||
+    ''
+  );
+});
+
+watch(effectiveAvatar, () => {
+  avatarLoadError.value = false;
+});
+
 const savingSecurity = ref(false);
 const securityMessage = ref('');
 const securityError = ref('');
 const securityForm = reactive({
-  current_password: '',
   new_password: '',
   secret_question: '',
   secret_answer: '',
@@ -409,7 +510,6 @@ const startProfileSphereAnimation = () => {
     const breath = Math.sin(time * breathFreq) * breathAmp;
     const R = baseRadius + breath;
 
-    // 1. Внешнее атмосферное свечение
     const glowRadius = R * (2.05 + thinkingBlend * 0.45);
     const outerGlow = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, glowRadius);
     outerGlow.addColorStop(0, `rgba(0, 242, 254, ${0.18 + thinkingBlend * 0.14})`);
@@ -421,7 +521,6 @@ const startProfileSphereAnimation = () => {
     ctx.arc(cx, cy, glowRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // 1.5. Плазменная корона и внутреннее кольцо при размышлении ИИ
     if (thinkingBlend > 0.01) {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
@@ -460,34 +559,9 @@ const startProfileSphereAnimation = () => {
         ctx.stroke();
       }
 
-      const innerRingR = R * 0.5;
-      for (let r = 0; r < 6; r++) {
-        const normR = (r - 2.5) / 2.5;
-        const ringOffset = normR * 5;
-        const ringAlpha = Math.pow(1 - Math.abs(normR), 1.6) * 0.12 * thinkingBlend;
-
-        ctx.beginPath();
-        const ringSteps = 72;
-        for (let s = 0; s <= ringSteps; s++) {
-          const angle = (s / ringSteps) * Math.PI * 2;
-          const ripple = Math.sin(angle * 5 - time * 0.025 + r * 0.4) * 2 * thinkingBlend;
-          const rad = innerRingR + ringOffset + ripple;
-          const px = cx + Math.cos(angle) * rad;
-          const py = cy + Math.sin(angle) * rad;
-
-          if (s === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.strokeStyle = `rgba(135, 175, 255, ${ringAlpha})`;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
       ctx.restore();
     }
 
-    // 2. Обрезаем внутренности по контуру сферы
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
@@ -502,7 +576,6 @@ const startProfileSphereAnimation = () => {
 
     ctx.globalCompositeOperation = 'screen';
 
-    // 3. Шёлковые ленты с растушёвкой
     ribbons.forEach((ribbon, idx) => {
       ctx.save();
       ctx.translate(cx, cy);
@@ -546,20 +619,8 @@ const startProfileSphereAnimation = () => {
       ctx.restore();
     });
 
-    // 4. Сетчатый меридиан
-    ctx.globalAlpha = 0.14 + thinkingBlend * 0.14;
-    ctx.strokeStyle = '#6ad7ff';
-    ctx.lineWidth = 0.6;
-    for (let i = -2; i <= 2; i++) {
-      const rx = Math.abs(Math.sin(time * 0.006 + i * 0.5)) * R * 0.85 + 5;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, R, 0.3, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
     ctx.restore();
 
-    // 5. Стеклянный контур-ободок (эффект Френеля)
     const rimGrad = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
     rimGrad.addColorStop(0, `rgba(160, 245, 255, ${0.55 + thinkingBlend * 0.25})`);
     rimGrad.addColorStop(0.5, `rgba(155, 95, 255, ${0.25 + thinkingBlend * 0.35})`);
@@ -576,7 +637,6 @@ const startProfileSphereAnimation = () => {
 
   render();
 };
-
 
 const chatMessages = ref<DiscussMessage[]>([
   {
@@ -676,8 +736,7 @@ const clearDiscussionHistory = async () => {
     chatMessages.value = [
       {
         role: 'assistant',
-        content:
-          'История очищена. О каком фильме поспорим или поговорим теперь?',
+        content: 'История очищена. О каком фильме поспорим или поговорим теперь?',
       },
     ];
   } catch {
@@ -694,34 +753,77 @@ const loadAllData = async () => {
       api.get<DiscussMessage[]>('/profile/discuss'),
     ]);
 
+    // 1. ОБРАБОТКА ПРОФИЛЯ
     if (profileRes.status === 'fulfilled' && profileRes.value) {
-      profileForm.display_name = profileRes.value.display_name || '';
-      profileForm.bio = profileRes.value.bio || '';
-      profileForm.favorite_genre = profileRes.value.favorite_genre || '';
-      profileForm.avatar_url = profileRes.value.avatar_url || '';
+      // Извлекаем сырые данные (с учётом axios res.data)
+      let raw: any = (profileRes.value as any)?.data !== undefined 
+        ? (profileRes.value as any).data 
+        : profileRes.value;
+
+      // ВОТ ЗДЕСЬ РЕШЕНИЕ: если пришёл массив — берём первый элемент!
+      const profile = Array.isArray(raw) ? raw[0] : raw;
+
+      if (profile) {
+        profileForm.display_name = profile.display_name || '';
+        profileForm.bio = profile.bio || '';
+        profileForm.favorite_genre = profile.favorite_genre || '';
+        profileForm.avatar_url = profile.avatar_url || profile.avatar || '';
+
+        if (profile.secret_question) {
+          securityForm.secret_question = profile.secret_question;
+        }
+
+        avatarLoadError.value = false;
+      }
     }
 
-    if (moviesRes.status === 'fulfilled' && Array.isArray(moviesRes.value)) {
-      userMovies.value = moviesRes.value as ProfileMovie[];
+    // 2. ОБРАБОТКА ФИЛЬМОВ
+    if (moviesRes.status === 'fulfilled' && moviesRes.value) {
+      const rawMovies: any = (moviesRes.value as any)?.data !== undefined 
+        ? (moviesRes.value as any).data 
+        : moviesRes.value;
+
+      if (Array.isArray(rawMovies)) {
+        userMovies.value = rawMovies as ProfileMovie[];
+      }
     }
 
-    if (chatRes.status === 'fulfilled' && Array.isArray(chatRes.value) && chatRes.value.length > 0) {
-      chatMessages.value = chatRes.value;
-      await scrollChatToBottom();
+    // 3. ОБРАБОТКА ИСТОРИИ ЧАТА
+    if (chatRes.status === 'fulfilled' && chatRes.value) {
+      const rawChat: any = (chatRes.value as any)?.data !== undefined 
+        ? (chatRes.value as any).data 
+        : chatRes.value;
+
+      if (Array.isArray(rawChat) && rawChat.length > 0) {
+        chatMessages.value = rawChat;
+        await scrollChatToBottom();
+      }
     }
+  } catch (err) {
+    console.error('Ошибка при инициализации профиля:', err);
   } finally {
     loadingMovies.value = false;
   }
 };
 
+const savingProfile = ref(false);
+const profileMessage = ref('');
+const profileError = ref('');
 
 const saveProfileInfo = async () => {
   savingProfile.value = true;
   profileMessage.value = '';
+  profileError.value = '';
   try {
     await profileApi.updateProfile({ ...profileForm });
-    profileMessage.value = '✓ Данные сохранены';
-    setTimeout(() => (profileMessage.value = ''), 3000);
+    profileMessage.value = '✓ Досье обновлено';
+    avatarLoadError.value = false;
+    setTimeout(() => {
+      profileMessage.value = '';
+      isEditingProfile.value = false;
+    }, 1200);
+  } catch (err: any) {
+    profileError.value = err?.response?.data?.error || err?.message || 'Ошибка сохранения досье';
   } finally {
     savingProfile.value = false;
   }
@@ -731,16 +833,46 @@ const saveSecurity = async () => {
   savingSecurity.value = true;
   securityMessage.value = '';
   securityError.value = '';
+
+  // Проверяем, ввёл ли пользователь хоть что-нибудь
+  const hasPassword = Boolean(securityForm.new_password.trim());
+  const hasQuestion = Boolean(securityForm.secret_question && securityForm.secret_answer.trim());
+
+  if (!hasPassword && !hasQuestion) {
+    securityError.value = 'Заполните хотя бы одно поле для обновления';
+    savingSecurity.value = false;
+    return;
+  }
+
   try {
-    const res = await profileApi.updateSecurity({ ...securityForm });
-    securityMessage.value = `✓ ${res.message}`;
-    securityForm.current_password = '';
+    const payload: Record<string, any> = {};
+
+    if (hasPassword) {
+      payload.new_password = securityForm.new_password.trim();
+    }
+
+    if (hasQuestion) {
+      payload.secret_question = securityForm.secret_question;
+      payload.secret_answer = securityForm.secret_answer.trim();
+    }
+
+    const res = await profileApi.updateSecurity(payload);
+
+    securityMessage.value = `✓ ${res.message || 'Ключи доступа обновлены'}`;
     securityForm.new_password = '';
     securityForm.secret_question = '';
     securityForm.secret_answer = '';
-    setTimeout(() => (securityMessage.value = ''), 3500);
+
+    setTimeout(() => {
+      securityMessage.value = '';
+      isEditingSecurity.value = false;
+    }, 1500);
   } catch (err: any) {
-    securityError.value = err?.response?.data?.error || err.message || 'Ошибка обновления';
+    securityError.value =
+      err?.response?.data?.error ||
+      err?.response?.data?.message ||
+      err.message ||
+      'Ошибка обновления';
   } finally {
     savingSecurity.value = false;
   }
@@ -788,9 +920,7 @@ onUnmounted(() => {
   align-items: start;
 }
 
-/* ============================================================
-   ЛЕВАЯ КОЛОНКА: AI-СФЕРА + МИНИ-ЧАТ ОБСУЖДЕНИЯ КИНО
-   ============================================================ */
+/* ================= ЛЕВАЯ КОЛОНКА ================= */
 .ai-discuss-sidebar {
   position: sticky;
   top: 28px;
@@ -811,7 +941,6 @@ onUnmounted(() => {
   align-items: center;
   gap: 18px;
 }
-
 
 .sphere-caption {
   display: flex;
@@ -966,9 +1095,7 @@ onUnmounted(() => {
   cursor: default;
 }
 
-/* ============================================================
-   ПРАВАЯ КОЛОНКА: ДОСЬЕ, НАСТРОЙКИ И ОЧЕРЕДЬ
-   ============================================================ */
+/* ================= ПРАВАЯ КОЛОНКА ================= */
 .profile-main-column {
   display: flex;
   flex-direction: column;
@@ -1042,7 +1169,7 @@ onUnmounted(() => {
 
 .top-panels-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.25fr 1fr;
   gap: 20px;
 }
 
@@ -1059,6 +1186,13 @@ onUnmounted(() => {
   gap: 16px;
 }
 
+.panel-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .panel-title {
   margin: 0;
   font-size: 1.12rem;
@@ -1066,27 +1200,52 @@ onUnmounted(() => {
   color: #ffffff;
 }
 
-.identity-hero {
+.btn-action-trigger {
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(155, 195, 255, 0.3);
+  color: #b9eaff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-action-trigger:hover {
+  background: rgba(0, 242, 254, 0.15);
+  border-color: #00f2fe;
+  color: #ffffff;
+}
+
+/* --- КАРТОЧКА ПРОФИЛЯ (ЛАКОНИЧНЫЙ VIEW РЕЖИМ) --- */
+.dossier-display-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dossier-top {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 11px 14px;
-  border-radius: 14px;
-  background: rgba(8, 12, 26, 0.55);
+  gap: 18px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(8, 12, 26, 0.6);
   border: 1px solid rgba(155, 195, 255, 0.16);
 }
 
-.avatar-ring {
-  width: 52px;
-  height: 52px;
+.avatar-ring-large {
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
-  border: 1.5px solid #00f2fe;
-  box-shadow: 0 0 18px rgba(0, 242, 254, 0.3);
+  border: 2px solid #00f2fe;
+  box-shadow: 0 0 20px rgba(0, 242, 254, 0.32);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle, rgba(0, 242, 254, 0.2), rgba(155, 95, 255, 0.3));
+  background: radial-gradient(circle, rgba(0, 242, 254, 0.25), rgba(155, 95, 255, 0.35));
   flex-shrink: 0;
 }
 
@@ -1094,32 +1253,146 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
-.avatar-initials {
-  font-size: 1.05rem;
+.avatar-initials-large {
+  font-size: 1.35rem;
   font-weight: 700;
   color: #ffffff;
 }
 
-.identity-meta {
+.dossier-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.resident-name {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.resident-sub-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.resident-tag {
+  color: #9beeff;
+  font-weight: 500;
+}
+
+.resident-dot {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.resident-id {
+  color: #b49cff;
+  letter-spacing: 0.08em;
+}
+
+.dossier-specs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 6px;
+}
+
+.spec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.spec-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(200, 220, 248, 0.65);
+}
+
+.genre-pill-highlight {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(0, 242, 254, 0.12);
+  border: 1px solid rgba(0, 242, 254, 0.4);
+  color: #a4f4ff;
+  box-shadow: 0 0 10px rgba(0, 242, 254, 0.15);
+}
+
+.spec-placeholder {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.35);
+  font-style: italic;
+}
+
+.spec-bio-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.spec-bio-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(220, 235, 255, 0.85);
+  background: rgba(8, 12, 24, 0.4);
+  padding: 10px 12px;
+  border-radius: 10px;
+  border-left: 2px solid rgba(180, 156, 255, 0.7);
+}
+
+/* --- СЕКЦИЯ БЕЗОПАСНОСТИ В РЕЖИМЕ ПОКОЯ --- */
+.security-idle-view {
+  padding: 24px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.security-shield-indicator {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: rgba(8, 12, 26, 0.5);
+  border: 1px dashed rgba(155, 195, 255, 0.2);
+}
+
+.shield-icon {
+  font-size: 24px;
+}
+
+.shield-text {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
-.identity-login {
-  font-size: 0.96rem;
+.shield-status {
+  font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
+  color: #89e6ff;
 }
 
-.identity-id {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  color: #b49cff;
+.shield-hint {
+  font-size: 11px;
+  color: rgba(210, 226, 248, 0.55);
 }
 
+/* --- ОБЩИЕ ФОРМЫ --- */
 .hud-form {
   display: flex;
   flex-direction: column;
@@ -1172,8 +1445,8 @@ onUnmounted(() => {
 .panel-footer {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 2px;
+  gap: 12px;
+  margin-top: 4px;
 }
 
 .btn-neon-primary {
@@ -1228,7 +1501,7 @@ onUnmounted(() => {
   color: #ff9aa8;
 }
 
-/* ПОСЛЕДНИЙ ФИЛЬМ НА ОЧЕРЕДИ */
+/* ================= ПОСЛЕДНИЙ ФИЛЬМ НА ОЧЕРЕДИ ================= */
 .library-cta-top {
   display: flex;
   align-items: center;
@@ -1338,13 +1611,6 @@ onUnmounted(() => {
   color: #d6e8ff;
 }
 
-.latest-movie-comment {
-  margin: 0;
-  font-size: 0.83rem;
-  line-height: 1.48;
-  color: rgba(226, 238, 252, 0.8);
-}
-
 .latest-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1353,49 +1619,11 @@ onUnmounted(() => {
   padding-top: 6px;
 }
 
-@keyframes spinOrbit {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-@keyframes spinOrbitReverse {
-  0% { transform: rotate(360deg); }
-  100% { transform: rotate(0deg); }
-}
-
-@keyframes auraPulse {
-  0% { transform: scale(0.92); opacity: 0.65; }
-  100% { transform: scale(1.12); opacity: 1; }
-}
-
-@media (max-width: 1200px) {
-  .profile-layout {
-    grid-template-columns: 1fr;
-  }
-  .ai-discuss-sidebar {
-    position: static;
-  }
-}
-
-@media (max-width: 960px) {
-  .profile-page {
-    padding: 28px 20px 100px;
-  }
-  .top-panels-grid,
-  .form-row-two {
-    grid-template-columns: 1fr;
-  }
-}
-
 .sphere-caption-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.sphere-caption-top .hud-eyebrow {
-  margin-bottom: 0;
 }
 
 .chat-clear-btn {
@@ -1434,5 +1662,22 @@ onUnmounted(() => {
   mask-image: radial-gradient(circle at center, #000 56%, transparent 72%);
 }
 
+@media (max-width: 1200px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+  }
+  .ai-discuss-sidebar {
+    position: static;
+  }
+}
 
+@media (max-width: 960px) {
+  .profile-page {
+    padding: 28px 20px 100px;
+  }
+  .top-panels-grid,
+  .form-row-two {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

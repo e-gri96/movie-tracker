@@ -1,4 +1,10 @@
+
+
 const TMDB_IMAGE_BASE = process.env.TMDB_IMAGE_BASE || 'https://tmdb.org';
+const KP_BASE_URL = process.env.KP_BASE_URL
+
+const rawTmdbBase = (process.env.TMDB_BASE_URL || 'https://themoviedb.org').trim().replace(/\/+$/, '');
+const TMDB_BASE_URL = /^https?:\/\//i.test(rawTmdbBase) ? rawTmdbBase : `https://${rawTmdbBase}`;
 
 const TMDB_GENRE_MAP = {
     боевик: 28,
@@ -180,8 +186,7 @@ const fetchFromTmdb = async (userMessage, detectedGenres, { yearFrom, yearTo, co
     const rawKey = (process.env.TMDB_API_KEY || '').trim();
     if (!rawKey) return [];
 
-    const tmdbHost = ['api', 'themoviedb', 'org'].join('.');
-    const baseUrl = `https://${tmdbHost}/3`;
+    const baseUrl = TMDB_BASE_URL
 
     const genreIds = detectedGenres
         .map((g) => TMDB_GENRE_MAP[String(g).trim().toLowerCase()])
@@ -270,8 +275,7 @@ const fetchFromKinopoisk = async (userMessage, detectedGenres, { yearFrom, yearT
     const apiKey = (process.env.KINOPOISK_API_KEY || '').trim();
     if (!apiKey) return [];
 
-    const kpHost = ['kinopoiskapiunofficial', 'tech'].join('.');
-    const kpBase = `https://${kpHost}/api`;
+    const kpBase = KP_BASE_URL;
 
     const headers = {
         'X-API-KEY': apiKey,
@@ -440,8 +444,8 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
     // 1. Пробуем найти на Кинопоиске
     const kpKey = (process.env.KINOPOISK_API_KEY || '').trim();
     if (kpKey) {
-        const kpHost = ['kinopoiskapiunofficial', 'tech'].join('.');
-        const searchUrl = `https://${kpHost}/api/v2.1/films/search-by-keyword?keyword=${encodeURIComponent(cleanTitle)}&page=1`;
+        const kpHost = KP_BASE_URL
+        const searchUrl = `${kpHost}/v2.1/films/search-by-keyword?keyword=${encodeURIComponent(cleanTitle)}&page=1`;
         const data = await safeFetchJson(
             searchUrl,
             { headers: { 'X-API-KEY': kpKey, 'Content-Type': 'application/json' } },
@@ -477,7 +481,7 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
     // 2. Запасной вариант: ищем постер в TMDB
     const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
     if (tmdbKey) {
-        const tmdbHost = ['api', 'themoviedb', 'org'].join('.');
+        const tmdbHost = TMDB_BASE_URL
         const params = new URLSearchParams({
             language: 'ru-RU',
             query: cleanTitle,
@@ -493,7 +497,7 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
         }
 
         const data = await safeFetchJson(
-            `https://${tmdbHost}/3/search/movie?${params.toString()}`,
+            `https://${tmdbHost}/search/movie?${params.toString()}`,
             { headers },
             'TMDB Poster Lookup'
         );

@@ -20,7 +20,6 @@ export const profileApi = {
         avatar_url?: string | null;
     }) => api.put<UserProfile>('/profile', payload),
     updateSecurity: (payload: {
-        current_password: string;
         new_password?: string;
         secret_question?: string;
         secret_answer?: string;

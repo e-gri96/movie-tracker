@@ -13,7 +13,7 @@ export interface RegisterPayload extends LoginPayload {
 export interface AuthResponse {
   token: string;
   user: {
-    users_id: number;
+    users_id: string;
     login: string;
   };
 }

@@ -52,7 +52,6 @@ export const upsertUserProfileService = async ({
 
 export const updateSecuritySettingsService = async ({
     users_id,
-    current_password,
     new_password = null,
     secret_question = null,
     secret_answer = null,
@@ -61,14 +60,6 @@ export const updateSecuritySettingsService = async ({
     if (!rows.length) {
         const err = new Error('Пользователь не найден');
         err.statusCode = 404;
-        throw err;
-    }
-
-    const user = rows;
-    const isValid = await bcrypt.compare(current_password, user.password);
-    if (!isValid) {
-        const err = new Error('Неверный текущий пароль');
-        err.statusCode = 401;
         throw err;
     }
 

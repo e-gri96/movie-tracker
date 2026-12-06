@@ -6,7 +6,8 @@ import {
   updateStatusService,
   addWatchHistoryService,
   setMovieRecommendationService,
-  getUserRatingsService
+  getUserRatingsService,
+  getRecommendedMoviesService
 } from './movies.service.js';
 
 export const getAllMoviesController = async (req, res) => {
@@ -85,27 +86,34 @@ export const addWatchHistoryController = async (req, res) => {
 
 export const setMovieRecommendationController = async (req, res) => {
   try {
-    const movies_id = Number(req.params.id || req.body?.movies_id);
+    const movies_id = String(req.params.id || req.body?.movies_id || '').trim();
+    const users_id = String(req.user?.users_id || req.body?.users_id || '').trim();
+
     if (!movies_id) {
       return res.status(400).json({ error: 'Не указан ID фильма' });
+    }
+    if (!users_id) {
+      return res.status(401).json({ error: 'Не указан ID пользователя' });
     }
 
     const result = await setMovieRecommendationService({
       movies_id,
+      users_id,
       is_recommended: req.body?.is_recommended ?? true,
       recommend_comment: req.body?.recommend_comment ?? null,
     });
 
     if (!result) {
-      return res.status(404).json({ error: 'Фильм не найден' });
+      return res.status(404).json({ error: 'Фильм не найден в библиотеке пользователя' });
     }
 
     return res.status(200).json(result);
   } catch (err) {
-    console.log(err);
+    console.error(err);
     return res.status(500).json({ error: 'Ошибка обновления рекомендации' });
   }
 };
+
 
 export const getUserRatingsController = async (req, res) => {
   try {
@@ -115,5 +123,20 @@ export const getUserRatingsController = async (req, res) => {
   } catch (err) {
     console.log(err);
     return res.status(500).json({ error: 'Ошибка получения оценок пользователя' });
+  }
+};
+
+export const getRecommendedMoviesController = async (req, res) => {
+  try {
+    const rows = await getRecommendedMoviesService();
+
+    if (rows.length === 0) {
+      return res.status(200).json({ message: 'Рекоммендаций пока нет' });
+    }
+
+    return res.status(200).json(rows);
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ error: 'Ошибка получения списка фильмов' });
   }
 };
