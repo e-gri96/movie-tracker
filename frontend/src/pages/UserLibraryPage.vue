@@ -93,9 +93,10 @@
             <button
               type="button"
               class="card-action-btn is-recommend"
+              :class="{ 'is-recommended': movie.is_recommended }"
               @click="openRecommendModal(movie)"
             >
-              ✦ Советовать в ленту
+              {{ movie.is_recommended ? '✦ В рекомендациях' : '✦ Советовать в ленту' }}
             </button>
             <a
               v-if="movie.link"
@@ -204,7 +205,13 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useAuth } from '@/composables/useAuth';
 import { moviesApi, type UserMovie } from '@/api/moviesApi';
 
-type LibraryMovie = UserMovie & { movies_id: number };
+type MovieId = string // или просто string, если везде точно строки
+
+type LibraryMovie = Omit<UserMovie, 'movies_id'> & {
+  movies_id: string;
+  is_recommended?: boolean;
+  recommend_comment?: string | null;
+};
 
 const { user } = useAuth();
 
@@ -221,9 +228,9 @@ const statusTabs = [
   { value: 'abandoned', label: 'Брошено' },
 ] as const;
 
-const ratedMovieIds = ref<number[]>([]);
+const ratedMovieIds = ref<MovieId[]>([]);
 
-const isMovieRated = (movieId: number) => ratedMovieIds.value.includes(movieId);
+const isMovieRated = (movieId: MovieId) => ratedMovieIds.value.includes(movieId);
 
 // Сортировка только для страницы личной библиотеки: сначала непросмотренные, затем остальные
 const filteredMovies = computed(() => {
@@ -254,10 +261,6 @@ const getTabCount = (tab: string) => {
 const loadMovies = async () => {
   loadingMovies.value = true;
   try {
-    const res = await moviesApi.getUserMovies();
-    if (Array.isArray(res)) {
-      userMovies.value = res as LibraryMovie[];
-    }
     const [moviesRes, ratingsRes] = await Promise.allSettled([
       moviesApi.getUserMovies(),
       moviesApi.getUserRatings(),
@@ -268,12 +271,13 @@ const loadMovies = async () => {
     }
 
     if (ratingsRes.status === 'fulfilled' && Array.isArray(ratingsRes.value)) {
-      ratedMovieIds.value = ratingsRes.value.map((r) => Number(r.movies_id));
+      ratedMovieIds.value = ratingsRes.value.map((r) => String(r.movies_id));
     }
   } finally {
     loadingMovies.value = false;
   }
 };
+
 
 const handleStatusChange = async (movie: LibraryMovie, newStatus: string) => {
   if (!user.value?.users_id) return;
@@ -339,7 +343,7 @@ const recommendComment = ref('');
 
 const openRecommendModal = (movie: LibraryMovie) => {
   recommendModalMovie.value = movie;
-  recommendComment.value = '';
+  recommendComment.value = movie.recommend_comment || ''; // подставляем текущий текст, если есть
 };
 
 const submitRecommendation = async () => {
@@ -350,6 +354,8 @@ const submitRecommendation = async () => {
       is_recommended: true,
       recommend_comment: recommendComment.value,
     });
+    recommendModalMovie.value.is_recommended = true;
+    recommendModalMovie.value.recommend_comment = recommendComment.value;
     recommendModalMovie.value = null;
   } finally {
     submittingModal.value = false;
@@ -364,6 +370,8 @@ const removeRecommendation = async () => {
       is_recommended: false,
       recommend_comment: null,
     });
+    recommendModalMovie.value.is_recommended = false;
+    recommendModalMovie.value.recommend_comment = null;
     recommendModalMovie.value = null;
   } finally {
     submittingModal.value = false;
@@ -849,5 +857,11 @@ onMounted(() => {
   box-shadow: 0 0 14px rgba(110, 231, 183, 0.2);
 }
 
+.card-action-btn.is-recommended {
+  border-color: rgba(196, 155, 255, 0.65);
+  background: linear-gradient(135deg, rgba(155, 95, 255, 0.22), rgba(196, 155, 255, 0.25));
+  color: #e2ccff;
+  box-shadow: 0 0 14px rgba(165, 105, 255, 0.25);
+}
 
 </style>

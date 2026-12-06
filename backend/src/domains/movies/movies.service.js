@@ -1,7 +1,7 @@
 import pool from '../../db/database.js';
 import { resolveBestPosterAndLink } from '../../services/tmdbService.js';
 
-export const AI_LIBRARY_USER_ID = 3;
+export const AI_LIBRARY_USER_ID = '2aa88da4-7ad6-438f-98a1-a76c73763ff0';
 
 const normalizeGenreList = (rawValue) => {
   if (!rawValue) return [];
@@ -116,14 +116,12 @@ export const getAllMoviesService = async () => {
       m.poster,
       m.title,
       m.year,
-      ARRAY_AGG(g.name) AS genres,
+      COALESCE(ARRAY_AGG(DISTINCT g.name) FILTER (WHERE g.name IS NOT NULL), '{}') AS genres,
       m.link,
-      m.comment,
-      m.is_recommended,
-      m.recommend_comment
+      m.comment
     FROM movies m
-    INNER JOIN movie_genres mg ON m.movies_id = mg.movies_id
-    INNER JOIN genres g ON mg.genres_id = g.genres_id
+    LEFT JOIN movie_genres mg ON m.movies_id = mg.movies_id
+    LEFT JOIN genres g ON mg.genres_id = g.genres_id
     GROUP BY m.movies_id
     ORDER BY m.created_at DESC
   `;
@@ -132,25 +130,25 @@ export const getAllMoviesService = async () => {
   return rows;
 };
 
+
 export const setMovieRecommendationService = async ({
   movies_id,
+  users_id,
   is_recommended = true,
   recommend_comment = null,
 }) => {
+  const isRec = Boolean(is_recommended);
+  const comment = isRec && recommend_comment ? String(recommend_comment).trim() : null;
+
   const sql = `
-    UPDATE movies
+    UPDATE watch_history
     SET is_recommended = $1,
         recommend_comment = $2
-    WHERE movies_id = $3
-    RETURNING movies_id, title, is_recommended, recommend_comment
+    WHERE movies_id = $3 AND users_id = $4
+    RETURNING movies_id, users_id, status, is_recommended, recommend_comment
   `;
 
-  const { rows } = await pool.query(sql, [
-    Boolean(is_recommended),
-    recommend_comment ? String(recommend_comment).trim() : null,
-    movies_id,
-  ]);
-
+  const { rows } = await pool.query(sql, [isRec, comment, movies_id, users_id]);
   return rows[0] || null;
 };
 
@@ -165,14 +163,26 @@ export const getMoviesService = async ({ login }) => {
       m.link,
       ws.status,
       ws.started_at,
-      ws.finished_at
+      ws.finished_at,
+      ws.is_recommended,
+      ws.recommend_comment
     FROM watch_history ws
     INNER JOIN users s ON ws.users_id = s.users_id
     INNER JOIN movies m ON ws.movies_id = m.movies_id
     INNER JOIN movie_genres mg ON m.movies_id = mg.movies_id
     INNER JOIN genres g ON mg.genres_id = g.genres_id
     WHERE s.login = $1
-    GROUP BY m.movies_id, ws.status, ws.started_at, ws.finished_at
+    GROUP BY 
+      m.movies_id,
+      m.poster,
+      m.title,
+      m.year,
+      m.link,
+      ws.status,
+      ws.started_at,
+      ws.finished_at,
+      ws.is_recommended,
+      ws.recommend_comment
   `;
 
   const { rows } = await pool.query(sql, [login]);
@@ -418,5 +428,32 @@ export const getUserRatingsService = async ({ users_id }) => {
     WHERE users_id = $1
   `;
   const { rows } = await pool.query(sql, [users_id]);
+  return rows;
+};
+
+export const getRecommendedMoviesService = async () => {
+  const sql = `
+    SELECT 
+      w.watch_history_id,
+      m.movies_id,
+      m.poster,
+      m.title,
+      m.year,
+      COALESCE(ARRAY_AGG(DISTINCT g.name) FILTER (WHERE g.name IS NOT NULL), '{}') AS genres,
+      m.link,
+      w.recommend_comment,
+      u.users_id
+    FROM watch_history w
+    INNER JOIN movies m ON m.movies_id = w.movies_id
+    INNER JOIN users u ON u.users_id = w.users_id
+    LEFT JOIN movie_genres mg ON m.movies_id = mg.movies_id
+    LEFT JOIN genres g ON mg.genres_id = g.genres_id
+    WHERE w.is_recommended = true
+    GROUP BY w.watch_history_id, m.movies_id, u.users_id
+    ORDER BY w.watch_history_id DESC
+    LIMIT 10
+  `;
+
+  const { rows } = await pool.query(sql);
   return rows;
 };

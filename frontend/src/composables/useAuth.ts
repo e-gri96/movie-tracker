@@ -28,7 +28,7 @@ const parseUserFromToken = (rawToken: string | null): AuthResponse['user'] | nul
 
     if (payload.users_id && payload.login) {
       return {
-        users_id: Number(payload.users_id),
+        users_id: String(payload.users_id),
         login: String(payload.login),
       };
     }

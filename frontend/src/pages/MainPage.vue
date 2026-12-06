@@ -100,8 +100,8 @@
                                     </div>
                                 </div>
 
-                                <p v-if="currentRecommendedMovie.recommend_comment || currentRecommendedMovie.comment" class="preview-card-comment">
-                                    {{ currentRecommendedMovie.recommend_comment || currentRecommendedMovie.comment }}
+                                <p v-if="currentRecommendedMovie.recommend_comment" class="preview-card-comment">
+                                    {{ currentRecommendedMovie.recommend_comment }}
                                 </p>
 
                                 <button
@@ -326,7 +326,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { moviesApi, type CatalogMovie, type UserMovie } from '@/api/moviesApi';
+import { moviesApi, type CatalogMovie, type RecommendedMovie, type UserMovie } from '@/api/moviesApi';
 import { useAuth } from '@/composables/useAuth';
 import { useIntroState } from '@/composables/useIntroState';
 import AiOracleBall from '@/components/AiOracleBall.vue';
@@ -348,6 +348,15 @@ const thoughtIndex = ref(0);
 
 const moviesList = ref<CatalogMovie[]>([]);
 const userPersonalMovies = ref<UserMovie[]>([]);
+
+const recommendedMovies = ref<RecommendedMovie[]>([]);
+const recommendedIndex = ref(0);
+const isSavingRecommended = ref(false);
+const recentlySavedTitles = ref<string[]>([]);
+
+const currentRecommendedMovie = computed<RecommendedMovie | null>(
+    () => recommendedMovies.value[recommendedIndex.value] ?? recommendedMovies.value[0] ?? null
+);
 
 // Живой таймкод кинопроекции (24 кадра в секунду)
 const frameCounter = ref(0);
@@ -453,21 +462,6 @@ type ExtendedCatalogMovie = CatalogMovie & {
     recommend_comment?: string | null;
 };
 
-const recommendedIndex = ref(0);
-const isSavingRecommended = ref(false);
-const recentlySavedTitles = ref<string[]>([]);
-
-// Фильмы с флагом is_recommended (до 5 штук)
-const recommendedMovies = computed(() =>
-    (moviesList.value as ExtendedCatalogMovie[])
-        .filter((m) => Boolean(m.is_recommended))
-        .slice(0, 5)
-);
-
-const currentRecommendedMovie = computed<ExtendedCatalogMovie | null>(
-    () => recommendedMovies.value[recommendedIndex.value] ?? recommendedMovies.value[0] ?? null
-);
-
 const isRecommendedMovieSaved = computed(() => {
     const title = String(currentRecommendedMovie.value?.title || '').trim().toLowerCase();
     if (!title) return false;
@@ -524,14 +518,17 @@ const loadCatalog = async () => {
     if (!isAuthenticated.value) {
         moviesList.value = [];
         userPersonalMovies.value = [];
+        recommendedMovies.value = [];
         currentIndex.value = 0;
+        recommendedIndex.value = 0;
         return;
     }
 
     try {
-        const [allRes, userRes] = await Promise.allSettled([
+        const [allRes, userRes, recRes] = await Promise.allSettled([
             moviesApi.getAllMovies(),
             moviesApi.getUserMovies(),
+            moviesApi.getRecommendedMovies(),
         ]);
 
         if (allRes.status === 'fulfilled' && Array.isArray(allRes.value) && allRes.value.length > 0) {
@@ -544,8 +541,16 @@ const loadCatalog = async () => {
         if (userRes.status === 'fulfilled' && Array.isArray(userRes.value)) {
             userPersonalMovies.value = userRes.value;
         }
+
+        if (recRes.status === 'fulfilled' && Array.isArray(recRes.value)) {
+            recommendedMovies.value = recRes.value.slice(0, 5);
+            recommendedIndex.value = 0;
+        } else {
+            recommendedMovies.value = [];
+        }
     } catch {
         moviesList.value = [];
+        recommendedMovies.value = [];
     }
 };
 
