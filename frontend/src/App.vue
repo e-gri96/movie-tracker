@@ -4,12 +4,14 @@
     <CosmicBackground />
     <router-view />
     <OtherPagesNavigation />
+    <FeedbackWidget />
   </div>
 </template>
 
 <script setup lang="ts">
 import CosmicBackground from '@/components/CosmicBackground.vue';
 import OtherPagesNavigation from '@/pages/OtherPagesNavigation.vue';
+import FeedbackWidget from '@/components/FeedbackWidget.vue';
 </script>
 
 <style>

@@ -70,9 +70,9 @@ export const moviesApi = {
       title: string;
       year: number;
       genres: string[];
-      link?: string;
-      poster?: string;
-      comment?: string;
+      link?: string | null;
+      poster?: string | null;
+      comment?: string | null;
       isAiRandom?: boolean;
     }>('/chat/random'),
   setRecommendation: (

@@ -8,6 +8,7 @@ import moviesRoutes from './routes/movies.routes.js';
 import genresRoutes from './routes/genres.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import profileRouter from './routes/profile.routes.js';
+import feedbackRoutes from './routes/feedback.routes.js'
 
 dotenv.config();
 
@@ -29,6 +30,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/movies', moviesRoutes);
 app.use('/api', genresRoutes);
 app.use('/api/profile', profileRouter);
+app.use('/api', feedbackRoutes)
 
 app.use(notFoundHandler);
 app.use(errorHandler);
