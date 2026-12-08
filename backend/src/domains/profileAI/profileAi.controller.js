@@ -4,31 +4,35 @@ import {
     clearProfileDiscussionHistoryService,
 } from './profileAi.service.js';
 
-export const getDiscussionHistoryController = async (req, res) => {
+export const getDiscussionHistoryController = async (req, res, next) => {
     try {
         const users_id = req.user?.users_id;
+        if (!users_id) return res.status(401).json({ error: 'Требуется авторизация' });
+
         const history = await getProfileDiscussionHistoryService(users_id);
         return res.status(200).json(history);
-    } catch (err) {
-        console.error('Ошибка загрузки истории обсуждений:', err);
-        return res.status(500).json({ error: 'Не удалось загрузить историю обсуждений' });
+    } catch (error) {
+        next(error);
     }
 };
 
-export const clearDiscussionHistoryController = async (req, res) => {
+export const clearDiscussionHistoryController = async (req, res, next) => {
     try {
         const users_id = req.user?.users_id;
+        if (!users_id) return res.status(401).json({ error: 'Требуется авторизация' });
+
         const result = await clearProfileDiscussionHistoryService(users_id);
         return res.status(200).json(result);
-    } catch (err) {
-        console.error('Ошибка очистки истории обсуждений:', err);
-        return res.status(500).json({ error: 'Не удалось очистить историю обсуждений' });
+    } catch (error) {
+        next(error);
     }
 };
 
-export const discussMovieController = async (req, res) => {
+export const discussMovieController = async (req, res, next) => {
     try {
         const users_id = req.user?.users_id;
+        if (!users_id) return res.status(401).json({ error: 'Требуется авторизация' });
+
         const userName = req.user?.login || 'Киноман';
         const { message } = req.body || {};
 
@@ -39,10 +43,7 @@ export const discussMovieController = async (req, res) => {
         });
 
         return res.status(200).json(result);
-    } catch (err) {
-        console.error('Ошибка в discussMovieController:', err);
-        return res.status(err.statusCode || 500).json({
-            error: err.message || 'Ошибка при обсуждении фильма с ИИ',
-        });
+    } catch (error) {
+        next(error);
     }
 };

@@ -189,7 +189,6 @@ const showModal = ref(false);
 const showMenu = ref(false);
 const loading = ref(false);
 const error = ref('');
-const isLoginMode = ref(true);
 const justAuthorized = ref(false);
 
 
@@ -207,7 +206,6 @@ const form = ref({
     secret_answer: '',
 });
 
-// Вместо const isLoginMode = ref(true):
 const modalMode = ref<'login' | 'register' | 'reset'>('login');
 const fetchedQuestion = ref('');
 
@@ -280,10 +278,12 @@ const handleSubmit = async () => {
 
         justAuthorized.value = true;
         const redirectTarget = consumePendingRedirect();
-        closeModal();
+        showModal.value = false;
+        modalMode.value = 'login';
+        resetFormFields();
 
         if (redirectTarget) {
-            router.push({
+            await router.push({
                 path: redirectTarget.path,
                 query: redirectTarget.prompt ? { prompt: redirectTarget.prompt } : undefined,
             });
@@ -292,14 +292,12 @@ const handleSubmit = async () => {
         setTimeout(() => {
             justAuthorized.value = false;
         }, 3500);
-
-        await nextTick();
-        resetFormFields();
     } catch (err: any) {
-        error.value = err?.response?.data?.error || err.message || 'Что-то пошло не так';
+        error.value = err?.message || 'Что-то пошло не так';
     } finally {
         loading.value = false;
     }
+
 };
 
 const menuItems = [
@@ -372,11 +370,6 @@ const openModal = () => {
     error.value = '';
 };
 
-const toggleMode = () => {
-    isLoginMode.value = !isLoginMode.value;
-    error.value = '';
-};
-
 const handleOutsideClick = (e: MouseEvent) => {
     if (showMenu.value) {
         const target = e.target as HTMLElement;
@@ -386,16 +379,24 @@ const handleOutsideClick = (e: MouseEvent) => {
     }
 };
 
+const handleKeydown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && showModal.value) {
+        closeModal();
+    }
+};
+
 onMounted(() => {
     form.value.login = '';
     form.value.password = '';
     form.value.secret_question = '';
     form.value.secret_answer = '';
     document.addEventListener('click', handleOutsideClick);
+    window.addEventListener('keydown', handleKeydown);
 });
 
 onUnmounted(() => {
     document.removeEventListener('click', handleOutsideClick);
+    window.removeEventListener('keydown', handleKeydown);
 });
 </script>
 
@@ -959,6 +960,8 @@ animation: bubbleAppear 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 .menu-bubbles-enter-active .menu-bubble:nth-child(1) { animation-delay: 0s; }
 .menu-bubbles-enter-active .menu-bubble:nth-child(2) { animation-delay: 0.08s; }
 .menu-bubbles-enter-active .menu-bubble:nth-child(3) { animation-delay: 0.16s; }
+.menu-bubbles-enter-active .menu-bubble:nth-child(4) { animation-delay: 0.24s; }
+
 @keyframes bubbleAppear {
 0% {
 opacity: 0;

@@ -1,8 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import MainPage from '../pages/MainPage.vue';
 import AiChatView from '../pages/AiChatView.vue';
-import ProfilePage from '../pages/ProfilePage.vue'
-import UserLibraryPage from '../pages/UserLibraryPage.vue'
+import ProfilePage from '../pages/ProfilePage.vue';
+import UserLibraryPage from '../pages/UserLibraryPage.vue';
+import { useAuth } from '@/composables/useAuth';
+import { useIntroState } from '@/composables/useIntroState';
 
 const routes = [
     {
@@ -13,19 +15,25 @@ const routes = [
     {
         path: '/ai-chat',
         name: 'ai-chat',
-        component: AiChatView, // Привязываем компонент к адресу
-        meta: { requiresAuth: true }
+        component: AiChatView,
+        meta: { requiresAuth: true },
     },
     {
         path: '/profile',
         name: 'profile',
         component: ProfilePage,
+        meta: { requiresAuth: true },
     },
     {
         path: '/library',
         name: 'library',
         component: UserLibraryPage,
-    }
+        meta: { requiresAuth: true },
+    },
+    {
+        path: '/:pathMatch(.*)*',
+        redirect: '/',
+    },
 ];
 
 const router = createRouter({
@@ -33,14 +41,20 @@ const router = createRouter({
     routes,
 });
 
-router.beforeEach((to, from, next) => {
-    const token = localStorage.getItem('token');
-
-    if (to.meta.requiresAuth && !token) {
-        next('/');  // ← теперь редирект на главную
-    } else {
-        next();
+router.beforeEach((to) => {
+    const { isAuthenticated, restoreSession } = useAuth();
+    if (!isAuthenticated.value) {
+        restoreSession();
     }
+
+    if (to.meta.requiresAuth && !isAuthenticated.value) {
+        const { finishIntro, requestAuthModal } = useIntroState();
+        finishIntro();
+        requestAuthModal({ path: to.fullPath });
+        return '/';
+    }
+
+    return true;
 });
 
 export default router;

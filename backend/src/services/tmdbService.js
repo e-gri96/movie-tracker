@@ -1,9 +1,7 @@
+const TMDB_IMAGE_BASE = process.env.TMDB_IMAGE_BASE || 'https://image.tmdb.org/t/p/w500';
+const KP_BASE_URL = (process.env.KP_BASE_URL || 'https://kinopoiskapiunofficial.tech/api').replace(/\/+$/, '');
 
-
-const TMDB_IMAGE_BASE = process.env.TMDB_IMAGE_BASE || 'https://tmdb.org';
-const KP_BASE_URL = process.env.KP_BASE_URL
-
-const rawTmdbBase = (process.env.TMDB_BASE_URL || 'https://themoviedb.org').trim().replace(/\/+$/, '');
+const rawTmdbBase = (process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3').trim().replace(/\/+$/, '');
 const TMDB_BASE_URL = /^https?:\/\//i.test(rawTmdbBase) ? rawTmdbBase : `https://${rawTmdbBase}`;
 
 const TMDB_GENRE_MAP = {
@@ -59,6 +57,8 @@ const KP_GENRE_MAP = {
     детектив: 5,
     фантастика: 6,
     приключения: 7,
+    биография: 8,
+    вестерн: 10,
     боевик: 11,
     фэнтези: 12,
     фентези: 12,
@@ -66,11 +66,17 @@ const KP_GENRE_MAP = {
     военный: 14,
     исторический: 15,
     история: 15,
+    музыка: 16,
     ужасы: 17,
     мистика: 17,
     мультфильм: 18,
     семейный: 19,
+    мюзикл: 20,
+    спорт: 21,
     документальный: 22,
+    короткометражка: 23,
+    аниме: 24,
+    детский: 33,
 };
 
 const COUNTRY_MAP = [
@@ -88,15 +94,13 @@ const COUNTRY_MAP = [
     { keywords: ['инди', 'индийск', 'болливуд'], tmdb: 'IN', kp: 7 },
 ];
 
-const parseMediaFormat = (text) => {
-    const isAnime = /аниме/i.test(text);
-    const isSeries = /сериал|дорама|многосерийн/i.test(text);
-    const isCartoon = /мультфильм|мультик|анимац/i.test(text);
-    return { isAnime, isSeries, isCartoon };
-};
+const parseMediaFormat = (text) => ({
+    isAnime: /аниме/i.test(text),
+    isSeries: /сериал|дорама|многосерийн/i.test(text),
+    isCartoon: /мультфильм|мультик|анимац/i.test(text),
+});
 
 const parseEraOrYear = (text) => {
-    // Проверяем десятилетия: "2020-е", "2010-е", "2000-е", "90-е", "80-е"
     if (/2020-?е|двадцат/i.test(text)) return { yearFrom: 2020, yearTo: 2029 };
     if (/2010-?е|десят/i.test(text)) return { yearFrom: 2010, yearTo: 2019 };
     if (/2000-?е|нулев/i.test(text)) return { yearFrom: 2000, yearTo: 2009 };
@@ -105,19 +109,18 @@ const parseEraOrYear = (text) => {
 
     const fullYear = text.match(/\b(19\d{2}|20\d{2})\b/);
     if (fullYear) {
-        const y = Number(fullYear);
+        const y = Number(fullYear[1]);
         return { yearFrom: y, yearTo: y };
     }
 
     const shortYear = text.match(/(?:^|\s|в\s)['«"]?(2[0-9])(?:\s*-?(?:го|м|й|х|е)?\s*год|\b)/);
     if (shortYear) {
-        const y = 2000 + Number(shortYear);
+        const y = 2000 + Number(shortYear[1]);
         return { yearFrom: y, yearTo: y };
     }
 
     return { yearFrom: null, yearTo: null };
 };
-
 
 const formatTmdbMovie = (m) => {
     const year = m.release_date ? Number(m.release_date.slice(0, 4)) : null;
@@ -134,7 +137,7 @@ const formatTmdbMovie = (m) => {
         genres,
         overview: m.overview ? m.overview.slice(0, 200) : '',
         poster: m.poster_path ? `${TMDB_IMAGE_BASE}${m.poster_path}` : '',
-        link: ['https://themoviedb.org', 'movie', m.id].join('/'),
+        link: `https://www.themoviedb.org/movie/${m.id}`,
     };
 };
 
@@ -155,7 +158,7 @@ const formatKpMovie = (f) => {
         genres,
         overview: f.description ? String(f.description).slice(0, 200) : '',
         poster: f.posterUrlPreview || f.posterUrl || '',
-        link: kpId ? ['https://kinopoisk.ru', 'film', kpId, ''].join('/') : '',
+        link: kpId ? `https://www.kinopoisk.ru/film/${kpId}/` : '',
     };
 };
 
@@ -182,17 +185,24 @@ const safeFetchJson = async (url, options = {}, label = 'API') => {
     }
 };
 
-const fetchFromTmdb = async (userMessage, detectedGenres, { yearFrom, yearTo, country, mediaFormat, isFresh, quotedTitle }) => {
+const buildTmdbAuth = (rawKey, params) => {
+    const headers = {};
+    if (rawKey.length > 40) {
+        headers.Authorization = `Bearer ${rawKey}`;
+    } else {
+        params.set('api_key', rawKey);
+    }
+    return headers;
+};
+
+const fetchFromTmdb = async (genresList, { yearFrom, yearTo, country, mediaFormat, isFresh, quotedTitle }) => {
     const rawKey = (process.env.TMDB_API_KEY || '').trim();
     if (!rawKey) return [];
 
-    const baseUrl = TMDB_BASE_URL
-
-    const genreIds = detectedGenres
+    const genreIds = genresList
         .map((g) => TMDB_GENRE_MAP[String(g).trim().toLowerCase()])
         .filter(Boolean);
 
-    // Для аниме и мультфильмов добавляем жанр Animation (16) в TMDB
     if ((mediaFormat.isAnime || mediaFormat.isCartoon) && !genreIds.includes(16)) {
         genreIds.push(16);
     }
@@ -206,13 +216,7 @@ const fetchFromTmdb = async (userMessage, detectedGenres, { yearFrom, yearTo, co
         page: '1',
     });
 
-    const headers = {};
-    if (rawKey.length > 40) {
-        headers.Authorization = `Bearer ${rawKey}`;
-    } else {
-        params.set('api_key', rawKey);
-    }
-
+    const headers = buildTmdbAuth(rawKey, params);
     let endpoint = `/discover/${mediaType}`;
 
     if (quotedTitle) {
@@ -223,7 +227,6 @@ const fetchFromTmdb = async (userMessage, detectedGenres, { yearFrom, yearTo, co
             params.set('with_genres', genreIds.join(','));
         }
 
-        // Если выбрано аниме и страна не задана — по умолчанию ставим Японию
         const originCountry = country?.tmdb || (mediaFormat.isAnime ? 'JP' : null);
         if (originCountry) {
             params.set('with_origin_country', originCountry);
@@ -246,36 +249,33 @@ const fetchFromTmdb = async (userMessage, detectedGenres, { yearFrom, yearTo, co
         }
     }
 
-    const fullUrl = `${baseUrl}${endpoint}?${params.toString()}`;
-    let data = await safeFetchJson(fullUrl, { headers }, 'TMDB');
+    let data = await safeFetchJson(`${TMDB_BASE_URL}${endpoint}?${params.toString()}`, { headers }, 'TMDB');
     let results = Array.isArray(data?.results) ? data.results : [];
 
+    // Если по строгому пересечению жанров (И) нашлось мало фильмов — ослабляем условие до ИЛИ (|)
     if (results.length < 3 && genreIds.length > 1 && endpoint.startsWith('/discover/')) {
         params.set('with_genres', genreIds.join('|'));
-        const fallbackData = await safeFetchJson(`${baseUrl}${endpoint}?${params.toString()}`, { headers }, 'TMDB');
+        const fallbackData = await safeFetchJson(`${TMDB_BASE_URL}${endpoint}?${params.toString()}`, { headers }, 'TMDB');
         if (Array.isArray(fallbackData?.results)) {
             results = fallbackData.results;
         }
     }
 
-    // Нормализуем поля для сериалов (у TV в TMDB вместо title и release_date приходят name и first_air_date)
     return results.slice(0, 8).map((item) => {
         const normalizedItem = isTv
             ? { ...item, title: item.name, original_title: item.original_name, release_date: item.first_air_date }
             : item;
         const formatted = formatTmdbMovie(normalizedItem);
         if (isTv) {
-            formatted.link = `https://${['www', 'themoviedb', 'org'].join('.')}/tv/${item.id}`;
+            formatted.link = `https://www.themoviedb.org/tv/${item.id}`;
         }
         return formatted;
     });
 };
 
-const fetchFromKinopoisk = async (userMessage, detectedGenres, { yearFrom, yearTo, country, mediaFormat, isFresh, quotedTitle }) => {
+const fetchFromKinopoisk = async (genresList, { yearFrom, yearTo, country, mediaFormat, isFresh, quotedTitle }) => {
     const apiKey = (process.env.KINOPOISK_API_KEY || '').trim();
     if (!apiKey) return [];
-
-    const kpBase = KP_BASE_URL;
 
     const headers = {
         'X-API-KEY': apiKey,
@@ -283,30 +283,27 @@ const fetchFromKinopoisk = async (userMessage, detectedGenres, { yearFrom, yearT
     };
 
     if (quotedTitle) {
-        const searchUrl = `${kpBase}/v2.1/films/search-by-keyword?keyword=${encodeURIComponent(quotedTitle)}&page=1`;
+        const searchUrl = `${KP_BASE_URL}/v2.1/films/search-by-keyword?keyword=${encodeURIComponent(quotedTitle)}&page=1`;
         const data = await safeFetchJson(searchUrl, { headers }, 'Kinopoisk');
         const films = Array.isArray(data?.films) ? data.films : [];
         return films.slice(0, 6).map(formatKpMovie).filter((m) => m.title);
     }
 
-    const kpGenreIds = detectedGenres
+    const kpGenreIds = genresList
         .map((g) => KP_GENRE_MAP[String(g).trim().toLowerCase()])
         .filter(Boolean);
 
-    // В Кинопоиске ID 24 — аниме, ID 18 — мультфильм
     if (mediaFormat.isAnime && !kpGenreIds.includes(24)) kpGenreIds.unshift(24);
     if (mediaFormat.isCartoon && !kpGenreIds.includes(18)) kpGenreIds.unshift(18);
 
-    const kpType = mediaFormat.isSeries ? 'TV_SERIES' : 'FILM';
-
     const params = new URLSearchParams({
-        type: kpType,
+        type: mediaFormat.isSeries ? 'TV_SERIES' : 'FILM',
         page: '1',
         order: isFresh ? 'NUM_VOTE' : 'RATING',
     });
 
     if (kpGenreIds.length > 0) {
-        params.set('genres', String(kpGenreIds));
+        params.set('genres', String(kpGenreIds[0]));
     }
 
     const kpCountry = country?.kp || (mediaFormat.isAnime ? 16 : null);
@@ -325,34 +322,47 @@ const fetchFromKinopoisk = async (userMessage, detectedGenres, { yearFrom, yearT
         params.set('ratingFrom', '7');
     }
 
-    const discoverUrl = `${kpBase}/v2.2/films?${params.toString()}`;
-    const data = await safeFetchJson(discoverUrl, { headers }, 'Kinopoisk');
+    const data = await safeFetchJson(`${KP_BASE_URL}/v2.2/films?${params.toString()}`, { headers }, 'Kinopoisk');
     const items = Array.isArray(data?.items) ? data.items : [];
-    return items.slice(0, 8).map(formatKpMovie).filter((m) => m.title);
+    const formatted = items.map(formatKpMovie).filter((m) => m.title);
+
+    // Если выбрано несколько жанров — поднимаем вверх фильмы, где совпадает максимум жанров
+    if (genresList.length > 1) {
+        const requestedSet = new Set(genresList.map((g) => String(g).trim().toLowerCase()));
+        formatted.sort((a, b) => {
+            const matchesA = a.genres.filter((g) => requestedSet.has(g)).length;
+            const matchesB = b.genres.filter((g) => requestedSet.has(g)).length;
+            return matchesB - matchesA;
+        });
+    }
+
+    return formatted.slice(0, 8);
+};
+
+const extractGenresFromText = (text) => {
+    const lower = String(text || '').toLowerCase();
+    const found = new Set();
+    for (const key of Object.keys(TMDB_GENRE_MAP)) {
+        if (lower.includes(key)) {
+            found.add(key);
+        }
+    }
+    return Array.from(found);
 };
 
 export const searchTmdbForPrompt = async (userMessage, detectedGenres = []) => {
     const text = String(userMessage || '').toLowerCase();
 
+    const normalizedInputGenres = detectedGenres.map((g) => String(g).trim().toLowerCase()).filter(Boolean);
+    const autoGenres = extractGenresFromText(text);
+    const mergedGenres = Array.from(new Set([...normalizedInputGenres, ...autoGenres]));
+
     const { yearFrom, yearTo } = parseEraOrYear(text);
     const country = COUNTRY_MAP.find((c) => c.keywords.some((kw) => text.includes(kw))) || null;
-    const mediaFormat = parseMediaFormat(text);
     const isFresh =
         /(новинк|свеж|новы[ейх]|последн|сейчас идет|в прокате|2025|2026)/i.test(text) ||
         Boolean(yearFrom && yearFrom >= 2025);
-    const quotedMatch = userMessage.match(/[«"“]([^»"”]{2,60})[»"”]/);
-
-    const fullYearMatch = text.match(/\b(19\d{2}|20\d{2})\b/);
-    const shortYearMatch = !fullYearMatch
-        ? text.match(/(?:^|\s|в\s)['«"]?(2[0-9])(?:\s*-?(?:го|м|й|х|е)?\s*год|\b)/)
-        : null;
-
-    const parsedYear = fullYearMatch
-        ? Number(fullYearMatch[1])
-        : shortYearMatch
-            ? 2000 + Number(shortYearMatch[1])
-            : null;
-
+    const quotedMatch = String(userMessage || '').match(/[«"“]([^»"”]{2,60})[»"”]/);
 
     const queryMeta = {
         yearFrom,
@@ -360,19 +370,12 @@ export const searchTmdbForPrompt = async (userMessage, detectedGenres = []) => {
         country,
         mediaFormat: parseMediaFormat(text),
         isFresh,
-        quotedTitle: quotedMatch ? quotedMatch : null,
+        quotedTitle: quotedMatch ? quotedMatch[1] : null,
     };
 
-    console.log('🔍 Параметры поиска кино-API:', {
-        hasTmdbKey: Boolean(process.env.TMDB_API_KEY),
-        hasKpKey: Boolean(process.env.KINOPOISK_API_KEY),
-        queryMeta,
-        detectedGenres,
-    });
-
     const [tmdbRes, kpRes] = await Promise.allSettled([
-        fetchFromTmdb(userMessage, detectedGenres, queryMeta),
-        fetchFromKinopoisk(userMessage, detectedGenres, queryMeta),
+        fetchFromTmdb(mergedGenres, queryMeta),
+        fetchFromKinopoisk(mergedGenres, queryMeta),
     ]);
 
     if (tmdbRes.status === 'rejected') console.error('❌ TMDB rejected:', tmdbRes.reason);
@@ -381,59 +384,39 @@ export const searchTmdbForPrompt = async (userMessage, detectedGenres = []) => {
     const tmdbMovies = tmdbRes.status === 'fulfilled' ? tmdbRes.value : [];
     const kpMovies = kpRes.status === 'fulfilled' ? kpRes.value : [];
 
-    console.log(`🎬 Результаты: TMDB=${tmdbMovies.length}, KP=${kpMovies.length}`);
-
-    // Склеиваем оба списка: если фильм есть в обоих источниках, приоритет постера и ссылки — у Кинопоиска
     const byKey = new Map();
-    const makeKey = (m) =>
-        `${m.title.toLowerCase().replace(/[^а-яёa-z0-9]/gi, '')}_${m.year || ''}`;
+    const makeKey = (m) => `${m.title.toLowerCase().replace(/[^а-яёa-z0-9]/gi, '')}_${m.year || ''}`;
 
-    // 1. Сначала закладываем все фильмы из Кинопоиска
     for (const kpMovie of kpMovies) {
-        if (!kpMovie || !kpMovie.title) continue;
+        if (!kpMovie?.title) continue;
         byKey.set(makeKey(kpMovie), { ...kpMovie });
     }
 
-    // 2. Затем проходим по TMDB: если фильм уже есть из КП — дозаполняем только пустой постер/описание;
-    // если фильма в КП не было — добавляем из TMDB
     for (const tmdbMovie of tmdbMovies) {
-        if (!tmdbMovie || !tmdbMovie.title) continue;
+        if (!tmdbMovie?.title) continue;
         const key = makeKey(tmdbMovie);
         const existing = byKey.get(key);
 
         if (existing) {
-            if (!existing.poster && tmdbMovie.poster) {
-                existing.poster = tmdbMovie.poster;
-            }
-            if (!existing.overview && tmdbMovie.overview) {
-                existing.overview = tmdbMovie.overview;
-            }
+            if (!existing.poster && tmdbMovie.poster) existing.poster = tmdbMovie.poster;
+            if (!existing.overview && tmdbMovie.overview) existing.overview = tmdbMovie.overview;
         } else {
             byKey.set(key, { ...tmdbMovie });
         }
     }
 
-    // Чередуем КП и ТМДБ при выдаче, чтобы в подборке были оба источника, но у всех совпадающих постеры уже с КП
-    const merged = Array.from(byKey.values());
-    return merged.slice(0, 14);
-
+    return Array.from(byKey.values()).slice(0, 14);
 };
 
 const isKinopoiskPoster = (url) =>
     typeof url === 'string' && /kinopoisk|avatars\.mds\.yandex/i.test(url);
 
-/**
- * Находит лучший постер и ссылку для конкретного фильма:
- * 1) Сначала ищет на Кинопоиске
- * 2) Если на Кинопоиске нет постера — ищет в TMDB
- */
 export const resolveBestPosterAndLink = async (title, year = null, currentPoster = '', currentLink = '') => {
     const cleanTitle = String(title || '').trim();
     if (!cleanTitle) {
         return { poster: currentPoster, link: currentLink };
     }
 
-    // Если уже есть валидный постер с Кинопоиска — ничего дополнительно запрашивать не нужно
     if (isKinopoiskPoster(currentPoster)) {
         return { poster: currentPoster, link: currentLink };
     }
@@ -441,11 +424,9 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
     let bestPoster = '';
     let bestLink = currentLink || '';
 
-    // 1. Пробуем найти на Кинопоиске
     const kpKey = (process.env.KINOPOISK_API_KEY || '').trim();
     if (kpKey) {
-        const kpHost = KP_BASE_URL
-        const searchUrl = `${kpHost}/v2.1/films/search-by-keyword?keyword=${encodeURIComponent(cleanTitle)}&page=1`;
+        const searchUrl = `${KP_BASE_URL}/v2.1/films/search-by-keyword?keyword=${encodeURIComponent(cleanTitle)}&page=1`;
         const data = await safeFetchJson(
             searchUrl,
             { headers: { 'X-API-KEY': kpKey, 'Content-Type': 'application/json' } },
@@ -455,7 +436,8 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
         const films = Array.isArray(data?.films) ? data.films : [];
         const matched =
             (year ? films.find((f) => Number(f.year) === Number(year)) : null) ||
-            films;
+            films[0] ||
+            null;
 
         if (matched) {
             const formatted = formatKpMovie(matched);
@@ -468,20 +450,11 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
         }
     }
 
-    // Если постер с Кинопоиска найден — сразу возвращаем его
-    if (bestPoster) {
-        return { poster: bestPoster, link: bestLink };
-    }
+    if (bestPoster) return { poster: bestPoster, link: bestLink };
+    if (currentPoster) return { poster: currentPoster, link: bestLink };
 
-    // Если уже был постер (например, из TMDB) — оставляем его
-    if (currentPoster) {
-        return { poster: currentPoster, link: bestLink };
-    }
-
-    // 2. Запасной вариант: ищем постер в TMDB
     const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
     if (tmdbKey) {
-        const tmdbHost = TMDB_BASE_URL
         const params = new URLSearchParams({
             language: 'ru-RU',
             query: cleanTitle,
@@ -489,21 +462,15 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
         });
         if (year) params.set('year', String(year));
 
-        const headers = {};
-        if (tmdbKey.length > 40) {
-            headers.Authorization = `Bearer ${tmdbKey}`;
-        } else {
-            params.set('api_key', tmdbKey);
-        }
-
+        const headers = buildTmdbAuth(tmdbKey, params);
         const data = await safeFetchJson(
-            `https://${tmdbHost}/search/movie?${params.toString()}`,
+            `${TMDB_BASE_URL}/search/movie?${params.toString()}`,
             { headers },
             'TMDB Poster Lookup'
         );
 
         const results = Array.isArray(data?.results) ? data.results : [];
-        const matched = results.find((m) => m.poster_path) || results;
+        const matched = results.find((m) => m.poster_path) || results[0] || null;
 
         if (matched) {
             const formatted = formatTmdbMovie(matched);
@@ -514,4 +481,3 @@ export const resolveBestPosterAndLink = async (title, year = null, currentPoster
 
     return { poster: bestPoster, link: bestLink };
 };
-

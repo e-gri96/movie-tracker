@@ -308,12 +308,28 @@ const startCapsuleAnimation = () => {
   render();
 };
 
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+let closeTimerId: number | null = null;
+
 const setFile = (incoming: FileList | File[]) => {
   const image = Array.from(incoming).find((f) => f.type.startsWith('image/'));
   if (!image) return;
+
+  if (image.size > MAX_FILE_SIZE_BYTES) {
+    statusErr.value = 'Размер скриншота не должен превышать 10 МБ';
+    return;
+  }
+
+  statusErr.value = '';
   if (preview.value) URL.revokeObjectURL(preview.value.url);
   screenshotFile.value = image;
   preview.value = { url: URL.createObjectURL(image) };
+};
+
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && isOpen.value) {
+    closeModal();
+  }
 };
 
 const handleFileSelect = (e: Event) => {
@@ -352,6 +368,10 @@ const resetForm = () => {
 
 const closeModal = () => {
   if (sending.value) return;
+  if (closeTimerId) {
+    window.clearTimeout(closeTimerId);
+    closeTimerId = null;
+  }
   isOpen.value = false;
   statusOk.value = false;
   statusErr.value = '';
@@ -378,9 +398,10 @@ const submitFeedback = async () => {
 
     statusOk.value = true;
     resetForm();
-    setTimeout(() => {
+    closeTimerId = window.setTimeout(() => {
       statusOk.value = false;
       isOpen.value = false;
+      closeTimerId = null;
     }, 1500);
   } catch (err: any) {
     statusErr.value = err?.message || 'Не удалось отправить сообщение';
@@ -391,9 +412,12 @@ const submitFeedback = async () => {
 
 onMounted(() => {
   startCapsuleAnimation();
+  window.addEventListener('keydown', handleKeydown);
 });
 
 onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown);
+  if (closeTimerId) window.clearTimeout(closeTimerId);
   if (rafId) cancelAnimationFrame(rafId);
   if (preview.value) URL.revokeObjectURL(preview.value.url);
 });

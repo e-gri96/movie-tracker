@@ -1,8 +1,9 @@
 import { sendFeedbackToMaxService } from './feedback.service.js';
 
-export const sendFeedbackController = async (req, res) => {
+export const sendFeedbackController = async (req, res, next) => {
     try {
-        const { type = 'bug', message = '', pageUrl = '', userLogin = 'Гость' } = req.body;
+        const { type = 'bug', message = '', pageUrl = '', userLogin } = req.body;
+        const resolvedLogin = req.user?.login || userLogin || 'Гость';
         const files = req.files || [];
 
         if (!String(message).trim()) {
@@ -13,13 +14,13 @@ export const sendFeedbackController = async (req, res) => {
             type,
             message,
             pageUrl,
-            userLogin,
+            userLogin: resolvedLogin,
             files,
         });
 
         return res.status(200).json({ ok: true });
-    } catch (err) {
-        console.error('Feedback controller error:', err);
-        return res.status(500).json({ error: 'Не удалось отправить обратную связь' });
+    } catch (error) {
+        console.error('Feedback controller error:', error);
+        next(error);
     }
 };

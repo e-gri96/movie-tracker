@@ -7,84 +7,82 @@ import {
   addWatchHistoryService,
   setMovieRecommendationService,
   getUserRatingsService,
-  getRecommendedMoviesService
+  getRecommendedMoviesService,
 } from './movies.service.js';
 
-export const getAllMoviesController = async (req, res) => {
+export const getAllMoviesController = async (req, res, next) => {
   try {
     const rows = await getAllMoviesService();
-
-    if (rows.length === 0) {
-      return res.status(200).json({ message: 'К сожалению, библиотека еще пуста' });
-    }
-
     return res.status(200).json(rows);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка получения списка фильмов' });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const getMoviesController = async (req, res) => {
-  const user = req.body?.login || req.query?.login || req.user?.login || req.user?.username;
+export const getMoviesController = async (req, res, next) => {
+  const login = req.query?.login || req.user?.login || req.user?.username || req.body?.login;
 
   try {
-    const rows = await getMoviesService({ login: user });
-
-    if (rows.length === 0) {
-      return res.status(200).json([]);
-    }
-
+    const rows = await getMoviesService({ login });
     return res.status(200).json(rows);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка получения фильмов пользователя' });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const addMoviesController = async (req, res) => {
-  const payload = req.body;
-
+export const addMoviesController = async (req, res, next) => {
   try {
+    const payload = {
+      ...req.body,
+      users_id: req.user?.users_id || req.body?.users_id,
+    };
     const result = await addMoviesService(payload);
     return res.status(200).json(result);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка добавления фильма' });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const addRatingsController = async (req, res) => {
+export const addRatingsController = async (req, res, next) => {
   try {
-    const result = await addRatingsService(req.body);
+    const payload = {
+      ...req.body,
+      users_id: req.user?.users_id || req.body?.users_id,
+    };
+    const result = await addRatingsService(payload);
     return res.status(200).json(result);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка добавления оценки' });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const updateStatusController = async (req, res) => {
+export const updateStatusController = async (req, res, next) => {
   try {
-    const result = await updateStatusService(req.body);
+    const payload = {
+      ...req.body,
+      users_id: req.user?.users_id || req.body?.users_id,
+    };
+    const result = await updateStatusService(payload);
     return res.status(200).json(result);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка обновления статуса' });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const addWatchHistoryController = async (req, res) => {
+export const addWatchHistoryController = async (req, res, next) => {
   try {
-    const result = await addWatchHistoryService(req.body);
+    const payload = {
+      ...req.body,
+      users_id: req.user?.users_id || req.body?.users_id,
+    };
+    const result = await addWatchHistoryService(payload);
     return res.status(200).json(result);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка добавления фильма в карточку' });
+  } catch (error) {
+    next(error);
   }
-}
+};
 
-export const setMovieRecommendationController = async (req, res) => {
+export const setMovieRecommendationController = async (req, res, next) => {
   try {
     const movies_id = String(req.params.id || req.body?.movies_id || '').trim();
     const users_id = String(req.user?.users_id || req.body?.users_id || '').trim();
@@ -108,35 +106,26 @@ export const setMovieRecommendationController = async (req, res) => {
     }
 
     return res.status(200).json(result);
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Ошибка обновления рекомендации' });
+  } catch (error) {
+    next(error);
   }
 };
 
-
-export const getUserRatingsController = async (req, res) => {
+export const getUserRatingsController = async (req, res, next) => {
   try {
     const users_id = req.user?.users_id;
     const rows = await getUserRatingsService({ users_id });
     return res.status(200).json(rows);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка получения оценок пользователя' });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const getRecommendedMoviesController = async (req, res) => {
+export const getRecommendedMoviesController = async (req, res, next) => {
   try {
     const rows = await getRecommendedMoviesService();
-
-    if (rows.length === 0) {
-      return res.status(200).json({ message: 'Рекоммендаций пока нет' });
-    }
-
     return res.status(200).json(rows);
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json({ error: 'Ошибка получения списка фильмов' });
+  } catch (error) {
+    next(error);
   }
 };

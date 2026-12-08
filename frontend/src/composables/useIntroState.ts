@@ -1,11 +1,14 @@
 import { ref } from 'vue';
+import { useAuth } from './useAuth';
 
-interface PendingRedirect {
+export interface PendingRedirect {
     path: string;
     prompt?: string;
 }
 
-const isIntroActive = ref(!localStorage.getItem('token'));
+const { isAuthenticated } = useAuth();
+
+const isIntroActive = ref(!isAuthenticated.value);
 const isAuthModalRequested = ref(false);
 const pendingRedirect = ref<PendingRedirect | null>(null);
 

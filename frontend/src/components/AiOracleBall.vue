@@ -63,7 +63,12 @@
             {{ isSaved ? '✓ В библиотеке' : isSaving ? 'Сохранение...' : '+ В библиотеку' }}
           </button>
 
-          <button type="button" class="details-btn-reroll" @click="triggerOracle">
+          <button
+            type="button"
+            class="details-btn-reroll"
+            :disabled="isSpinning"
+            @click="triggerOracle"
+          >
             Ещё раз
           </button>
         </div>
@@ -150,7 +155,6 @@ const saveToLibrary = async () => {
   try {
     let targetMovieId = movie.value.movies_id;
 
-    // Страховка: если movies_id не пришёл, прогоняем через addMovie (внутри проверка по названию в общей БД)
     if (!targetMovieId) {
       const created = await moviesApi.addMovie({
         users_id: user.value.users_id,
@@ -162,6 +166,9 @@ const saveToLibrary = async () => {
         genres: Array.isArray(movie.value.genres) ? movie.value.genres : [],
       });
       targetMovieId = created?.movies_id;
+      if (targetMovieId) {
+        movie.value.movies_id = targetMovieId;
+      }
     }
 
     if (targetMovieId) {
@@ -173,7 +180,6 @@ const saveToLibrary = async () => {
     }
 
     savedTitles.value.push(String(movie.value.title || '').trim().toLowerCase());
-    await loadUserLibrary();
   } finally {
     isSaving.value = false;
   }
@@ -297,7 +303,7 @@ const triggerOracle = async () => {
     // Нормализуем поля: если пришёл undefined — подставляем null
     const pickedMovie: OracleMovie = {
       ...aiMovie,
-      movies_id: aiMovie.movies_id ?? '',
+      movies_id: aiMovie.movies_id ? String(aiMovie.movies_id) : '',
       poster: aiMovie.poster ?? null,
       link: aiMovie.link ?? null,
       comment: aiMovie.comment ?? null,
@@ -494,14 +500,7 @@ inset: 0;
 border-radius: 50%;
 box-shadow: inset 0 0 22px rgba(8, 12, 28, 0.72);
 }
-.oracle-caption {
-font-size: 11px;
-font-weight: 600;
-letter-spacing: 0.16em;
-text-transform: uppercase;
-color: rgba(205, 228, 255, 0.72);
-text-shadow: 0 0 12px rgba(120, 175, 255, 0.35);
-}
+
 /* ============================================================
 ЭЛЕГАНТНАЯ КАРТОЧКА РЕЗУЛЬТАТА ПОД ЦЕНТРАЛЬНОЙ СФЕРОЙ
 ============================================================ */
@@ -614,15 +613,6 @@ transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), 
 opacity: 0;
 transform: scale(0.7);
 filter: blur(8px);
-}
-.oracle-card-enter-active,
-.oracle-card-leave-active {
-transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.oracle-card-enter-from,
-.oracle-card-leave-to {
-opacity: 0;
-transform: translateY(-10px) scale(0.96);
 }
 
 </style>

@@ -1,19 +1,19 @@
+import crypto from 'crypto';
 import { Agent, fetch } from 'undici';
 
-const MAX_API_BASE = 'https://platform-api2.max.ru';
+const MAX_API_BASE = (process.env.MAX_API_BASE || 'https://max.ru').replace(/\/+$/, '');
+const REQUEST_TIMEOUT_MS = 15000;
 
 const maxDispatcher = new Agent({
     connect: { rejectUnauthorized: false },
 });
 
 const uploadImageToMax = async (file, botToken) => {
-    // 1. Получаем uploadUrl
     const initRes = await fetch(`${MAX_API_BASE}/uploads?type=image`, {
         method: 'POST',
-        headers: {
-            Authorization: botToken,
-        },
+        headers: { Authorization: botToken },
         dispatcher: maxDispatcher,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!initRes.ok) {
@@ -25,9 +25,8 @@ const uploadImageToMax = async (file, botToken) => {
         throw new Error('MAX не вернул uploadUrl');
     }
 
-    // 2. Собираем multipart/form-data вручную в единый Buffer (с точным Content-Length, как curl)
-    const boundary = `----MaxUploadBoundary${Date.now()}`;
-    const filename = (file.originalname || 'screenshot.png').replace(/"/g, '');
+    const boundary = `----MaxUploadBoundary${crypto.randomUUID()}`;
+    const filename = (file.originalname || 'screenshot.png').replace(/["\r\n]/g, '');
     const contentType = file.mimetype || 'image/png';
 
     const headerPart = Buffer.from(
@@ -47,6 +46,7 @@ const uploadImageToMax = async (file, botToken) => {
         },
         body: bodyBuffer,
         dispatcher: maxDispatcher,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     const rawText = await uploadRes.text();
@@ -71,7 +71,6 @@ const uploadImageToMax = async (file, botToken) => {
     };
 };
 
-
 export const sendFeedbackToMaxService = async ({
     type = 'bug',
     message,
@@ -86,9 +85,9 @@ export const sendFeedbackToMaxService = async ({
         throw new Error('Не настроен MAX_BOT_TOKEN или MAX_FEEDBACK_USER_ID');
     }
 
-    // Загружаем все прикреплённые скриншоты параллельно
+    const validFiles = Array.isArray(files) ? files.filter((f) => f?.buffer) : [];
     const attachments = await Promise.all(
-        files.map((file) => uploadImageToMax(file, botToken))
+        validFiles.map((file) => uploadImageToMax(file, botToken))
     );
 
     const typeLabel =
@@ -104,7 +103,6 @@ export const sendFeedbackToMaxService = async ({
         .filter(Boolean)
         .join('\n');
 
-    // Отправляем сообщение пользователю по user_id
     const msgRes = await fetch(
         `${MAX_API_BASE}/messages?user_id=${encodeURIComponent(userId)}`,
         {
@@ -119,6 +117,7 @@ export const sendFeedbackToMaxService = async ({
                 attachments,
             }),
             dispatcher: maxDispatcher,
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         }
     );
 

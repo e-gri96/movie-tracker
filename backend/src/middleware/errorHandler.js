@@ -3,10 +3,19 @@ export const notFoundHandler = (req, res) => {
 };
 
 export const errorHandler = (err, req, res, next) => {
-  console.error('Unhandled API error:', err);
+  if (res.headersSent) {
+    return next(err);
+  }
 
-  const statusCode = err.statusCode || 500;
-  const message = err.message || 'Внутренняя ошибка сервера';
+  const statusCode = err.statusCode || err.status || 500;
+
+  if (statusCode >= 500) {
+    console.error('Unhandled API error:', err);
+  }
+
+  const message = statusCode === 500 && process.env.NODE_ENV === 'production'
+    ? 'Внутренняя ошибка сервера'
+    : err.message || 'Внутренняя ошибка сервера';
 
   res.status(statusCode).json({ error: message });
 };

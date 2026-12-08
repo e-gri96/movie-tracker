@@ -267,7 +267,10 @@ const loadMovies = async () => {
     ]);
 
     if (moviesRes.status === 'fulfilled' && Array.isArray(moviesRes.value)) {
-      userMovies.value = moviesRes.value as LibraryMovie[];
+      userMovies.value = moviesRes.value.map((m) => ({
+        ...m,
+        movies_id: String(m.movies_id),
+      })) as LibraryMovie[];
     }
 
     if (ratingsRes.status === 'fulfilled' && Array.isArray(ratingsRes.value)) {
@@ -318,6 +321,12 @@ const ratingForm = reactive({
 
 const openRatingModal = (movie: LibraryMovie) => {
   ratingModalMovie.value = movie;
+  ratingForm.screenplay = 8;
+  ratingForm.directing = 8;
+  ratingForm.acting = 8;
+  ratingForm.atmosphere = 8;
+  ratingForm.sound = 8;
+  ratingForm.emotional_impact = 8;
   ratingForm.comment = '';
 };
 
@@ -379,9 +388,8 @@ const removeRecommendation = async () => {
 };
 
 onMounted(() => {
-  moviesApi.getUserRatings()
-  loadMovies()
-  });
+  loadMovies();
+});
 </script>
 
 <style scoped>
@@ -614,17 +622,6 @@ onMounted(() => {
 .mini-lbl {
   font-size: 11px;
   color: rgba(210, 226, 248, 0.6);
-}
-
-.status-select {
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(16, 24, 48, 0.92);
-  border: 1px solid rgba(145, 185, 255, 0.3);
-  color: #9beeff;
-  font-size: 11.5px;
-  outline: none;
-  cursor: pointer;
 }
 
 .movie-card-actions {

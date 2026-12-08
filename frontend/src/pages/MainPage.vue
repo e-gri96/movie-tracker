@@ -457,11 +457,6 @@ const currentMovie = computed(
     () => recentLibraryMovies.value[currentIndex.value] || recentLibraryMovies.value[0] || ({} as CatalogMovie)
 );
 
-type ExtendedCatalogMovie = CatalogMovie & {
-    is_recommended?: boolean;
-    recommend_comment?: string | null;
-};
-
 const isRecommendedMovieSaved = computed(() => {
     const title = String(currentRecommendedMovie.value?.title || '').trim().toLowerCase();
     if (!title) return false;
@@ -483,7 +478,7 @@ const saveRecommendedToLibrary = async () => {
     isSavingRecommended.value = true;
     try {
         await moviesApi.addToWatchHistory({
-            movies_id: movie.movies_id,
+            movies_id: String(movie.movies_id),
             users_id: user.value.users_id,
             status: 'planned',
         });
@@ -611,6 +606,10 @@ const handleMouseMove = (event: MouseEvent) => {
 // CANVAS: ПЕРСПЕКТИВНЫЙ ЛУЧ ПРОЕКТОРА + ОТБЛЕСК НА ПОЛУ + МЕЛКАЯ ПЫЛЬ
 // ============================================================
 const startBeamAnimation = () => {
+    if (beamRafId) {
+        cancelAnimationFrame(beamRafId);
+        beamRafId = null;
+    }
     const canvas = beamCanvasRef.value;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1186,17 +1185,7 @@ display: flex;
 align-items: center;
 transition: border-color 0.4s ease, box-shadow 0.4s ease;
 }
-.cinema-canvas-frame.is-ai-random {
-border-color: rgba(185, 145, 255, 0.65);
-box-shadow:
-0 0 70px rgba(165, 110, 255, 0.32),
-0 0 130px rgba(0, 242, 254, 0.2),
-0 30px 70px rgba(0, 0, 0, 0.85);
-}
-.cinema-canvas-frame.is-random-scanning {
-filter: brightness(1.12);
-border-color: #ffffff;
-}
+
 .screen-hud-top,
 .screen-hud-bottom {
 position: absolute;
@@ -1227,16 +1216,7 @@ background: #00f2fe;
 box-shadow: 0 0 8px #00f2fe;
 animation: recBlink 1.8s ease-in-out infinite;
 }
-.hud-timecode { color: rgba(195, 175, 255, 0.65); }
-.screen-backdrop {
-position: absolute;
-inset: -12px;
-background-size: cover;
-background-position: center;
-filter: blur(14px) saturate(1.2) brightness(0.42);
-transform: scale(1.06);
-pointer-events: none;
-}
+
 .screen-vignette {
 position: absolute;
 inset: 0;
@@ -1281,31 +1261,7 @@ font-size: 0.9rem;
 line-height: 1.55;
 color: rgba(225, 236, 252, 0.78);
 }
-.screen-movie-layout {
-position: relative;
-z-index: 2;
-width: 100%;
-padding: 24px 28px;
-display: flex;
-align-items: center;
-gap: 24px;
-}
-.screen-poster {
-width: 132px;
-height: 192px;
-object-fit: cover;
-border-radius: 8px;
-flex-shrink: 0;
-border: 1px solid rgba(205, 230, 255, 0.35);
-box-shadow: 0 14px 32px rgba(0, 0, 0, 0.7);
-}
-.screen-movie-info {
-flex: 1;
-min-width: 0;
-display: flex;
-flex-direction: column;
-gap: 9px;
-}
+
 .screen-kicker {
 display: inline-flex;
 align-items: center;
@@ -1316,52 +1272,7 @@ letter-spacing: 0.18em;
 color: #9beeff;
 text-transform: uppercase;
 }
-.kicker-dot {
-width: 6px;
-height: 6px;
-border-radius: 50%;
-background: #00f2fe;
-box-shadow: 0 0 8px #00f2fe;
-}
-.kicker-dot.is-violet {
-background: #c49bff;
-box-shadow: 0 0 10px #b48eff;
-}
-.kicker-year { color: #cbb6ff; }
-.screen-movie-title {
-margin: 0;
-font-size: 1.4rem;
-font-weight: 700;
-line-height: 1.22;
-color: #ffffff;
-text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
-}
-.screen-genres {
-display: flex;
-flex-wrap: wrap;
-gap: 6px;
-}
-.genre-tag {
-padding: 3px 10px;
-border-radius: 999px;
-font-size: 10px;
-font-weight: 600;
-letter-spacing: 0.06em;
-text-transform: uppercase;
-color: #e4f2ff;
-background: rgba(255, 255, 255, 0.08);
-border: 1px solid rgba(180, 205, 255, 0.24);
-}
-.screen-comment {
-margin: 2px 0 4px;
-font-size: 0.84rem;
-line-height: 1.48;
-color: rgba(232, 240, 252, 0.82);
-display: -webkit-box;
--webkit-line-clamp: 3;
--webkit-box-orient: vertical;
-overflow: hidden;
-}
+
 .screen-actions {
 display: flex;
 align-items: center;
@@ -1392,22 +1303,7 @@ cursor: default;
 border-color: rgba(110, 231, 183, 0.45);
 color: #9ef5d2;
 }
-.screen-btn-ghost {
-padding: 8px 14px;
-border-radius: 999px;
-border: 1px solid rgba(165, 190, 255, 0.24);
-background: transparent;
-color: rgba(225, 238, 255, 0.85);
-font-size: 11.5px;
-text-decoration: none;
-cursor: pointer;
-transition: all 0.25s ease;
-}
-.screen-btn-ghost:hover {
-border-color: rgba(195, 175, 255, 0.65);
-color: #ffffff;
-background: rgba(145, 130, 255, 0.14);
-}
+
 /* Контролы под экраном + Кнопка AI-рандомайзера */
 .holo-controls {
 display: flex;
@@ -1452,10 +1348,7 @@ background: linear-gradient(90deg, #00f2fe, #b48eff);
 box-shadow: 0 0 10px rgba(120, 195, 255, 0.6);
 }
 
-@keyframes diceSpin {
-0% { transform: rotate(0deg) scale(1.08); }
-100% { transform: rotate(360deg) scale(1.08); }
-}
+
 @keyframes spinMiniOrb {
 0% { transform: rotate(0deg); }
 100% { transform: rotate(360deg); }

@@ -62,6 +62,7 @@ const clearSession = () => {
   token.value = null;
   user.value = null;
   localStorage.removeItem('token');
+  localStorage.removeItem('movie-tracker-chat-session-id');
 };
 
 export const useAuth = () => ({

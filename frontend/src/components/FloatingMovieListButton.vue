@@ -221,7 +221,7 @@ const isDragOver = ref(false);
 const isGlobalMovieDragging = ref(false);
 
 type RecommendedMovieInput = Partial<UserMovie> & {
-  movies_id?: number;
+  movies_id?: string;
   title?: string;
   title_ru?: string;
   year?: number | string | null;
@@ -683,11 +683,11 @@ background: rgba(110, 231, 183, 0.14);
 border-color: rgba(110, 231, 183, 0.4);
 box-shadow: 0 0 12px rgba(110, 231, 183, 0.18);
 }
-.status--dropped {
-color: #fda4af;
-background: rgba(253, 164, 175, 0.12);
-border-color: rgba(253, 164, 175, 0.35);
-box-shadow: 0 0 12px rgba(253, 164, 175, 0.14);
+.status--abandoned {
+  color: #fda4af;
+  background: rgba(253, 164, 175, 0.12);
+  border-color: rgba(253, 164, 175, 0.35);
+  box-shadow: 0 0 12px rgba(253, 164, 175, 0.14);
 }
 .status-popover {
 position: absolute;

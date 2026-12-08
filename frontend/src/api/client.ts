@@ -14,10 +14,7 @@ export const buildApiUrl = (path: string) => {
 
 const readResponseData = async <T>(response: Response): Promise<T> => {
   const text = await response.text();
-
-  if (!text) {
-    return undefined as T;
-  }
+  if (!text) return undefined as T;
 
   try {
     return JSON.parse(text) as T;
@@ -26,19 +23,13 @@ const readResponseData = async <T>(response: Response): Promise<T> => {
   }
 };
 
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
-
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
-
 const buildRequestHeaders = (customHeaders: Record<string, string> = {}, body?: unknown) => {
   const headers = new Headers(customHeaders);
-  const authHeaders = getAuthHeaders();
+  const token = localStorage.getItem('token');
 
-  Object.entries(authHeaders).forEach(([key, value]) => {
-    headers.set(key, value);
-  });
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
 
   if (body !== undefined && !(body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
@@ -47,48 +38,15 @@ const buildRequestHeaders = (customHeaders: Record<string, string> = {}, body?: 
   return headers;
 };
 
-export const request = async <T>(
+const performFetch = async (
   path: string,
-  method: ApiMethod = 'GET',
-  body?: unknown,
-  customHeaders: Record<string, string> = {},
-): Promise<T> => {
-  const headers = buildRequestHeaders(customHeaders, body);
-
-  const response = await fetch(buildApiUrl(path), {
-    method,
-    headers,
-    body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
-  });
-
-  const data = await readResponseData<T>(response);
-
-  if (!response.ok) {
-    const error = new Error(
-      typeof data === 'object' && data !== null && 'error' in data
-        ? String((data as { error?: string }).error)
-        : 'Ошибка запроса к API',
-    ) as ApiError;
-
-    error.status = response.status;
-    error.data = data;
-    throw error;
-  }
-
-  return data;
-};
-
-export const streamRequest = async (
-  path: string,
-  method: ApiMethod = 'POST',
+  method: ApiMethod,
   body?: unknown,
   customHeaders: Record<string, string> = {},
 ): Promise<Response> => {
-  const headers = buildRequestHeaders(customHeaders, body);
-
   const response = await fetch(buildApiUrl(path), {
     method,
-    headers,
+    headers: buildRequestHeaders(customHeaders, body),
     body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
   });
 
@@ -107,6 +65,23 @@ export const streamRequest = async (
 
   return response;
 };
+
+export const request = async <T>(
+  path: string,
+  method: ApiMethod = 'GET',
+  body?: unknown,
+  customHeaders: Record<string, string> = {},
+): Promise<T> => {
+  const response = await performFetch(path, method, body, customHeaders);
+  return readResponseData<T>(response);
+};
+
+export const streamRequest = (
+  path: string,
+  method: ApiMethod = 'POST',
+  body?: unknown,
+  customHeaders: Record<string, string> = {},
+): Promise<Response> => performFetch(path, method, body, customHeaders);
 
 export const api = {
   get: <T>(path: string, headers?: Record<string, string>) => request<T>(path, 'GET', undefined, headers),

@@ -15,12 +15,18 @@ export interface DbChatMessage {
   role: 'user' | 'assistant';
   content: string;
   metaGenres?: Array<number | string> | null;
+  metaMovies?: Array<Record<string, unknown>> | null;
+}
+
+export interface StreamChatPayload {
+  message: string;
+  history: ChatMessage[];
+  sessionId?: string | null;
+  genres?: Array<number | string>;
 }
 
 export const chatApi = {
-  sendMessage: (payload: { message: string; history: ChatMessage[] }) =>
-    api.post<{ content: string }>('/chat', payload),
-  streamMessage: (payload: { message: string; history: ChatMessage[] }) =>
+  streamMessage: (payload: StreamChatPayload) =>
     streamRequest('/chat', 'POST', payload),
   createSession: (payload: { userId: number; title: string }) =>
     api.post<ChatSession>('/chat/sessions', payload),
@@ -29,9 +35,10 @@ export const chatApi = {
     role: 'user' | 'assistant';
     content: string;
     genreIds?: Array<number | string>;
-    movies?: Array<Record<string, unknown>>
+    movies?: Array<Record<string, unknown>>;
   }) => api.post('/chat/messages', payload),
-  getHistory: (sessionId: string | number) => api.get<DbChatMessage[]>(`/chat/sessions/${sessionId}/messages`),
+  getHistory: (sessionId: string | number) =>
+    api.get<DbChatMessage[]>(`/chat/sessions/${sessionId}/messages`),
   getRandomAiMovie: () =>
     api.get<{
       movies_id: number | null;

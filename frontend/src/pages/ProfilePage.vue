@@ -391,15 +391,9 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useAuth } from '@/composables/useAuth';
 import { moviesApi, type UserMovie } from '@/api/moviesApi';
-import { profileApi } from '@/api/profileApi';
-import { api } from '@/api/client';
+import { profileApi, type DiscussMessage } from '@/api/profileApi';
 
 type ProfileMovie = UserMovie & { movies_id: string };
-
-interface DiscussMessage {
-  role: 'user' | 'assistant';
-  content: string;
-}
 
 const { user } = useAuth();
 
@@ -698,16 +692,8 @@ const sendDiscussionMessage = async () => {
   await scrollChatToBottom();
 
   try {
-    const historyPayload = chatMessages.value.slice(-10).map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
-
-    const res = await api.post<{ reply: string }>('/profile/discuss', {
+    const res = await profileApi.discussMovie({
       message: text,
-      history: historyPayload,
-      favoriteGenre: profileForm.favorite_genre || undefined,
-      currentMovieTitle: latestActiveMovie.value?.title || undefined,
     });
 
     chatMessages.value.push({
@@ -725,6 +711,7 @@ const sendDiscussionMessage = async () => {
   }
 };
 
+
 const sendQuickTopic = (topic: string) => {
   chatInput.value = topic;
   sendDiscussionMessage();
@@ -732,7 +719,7 @@ const sendQuickTopic = (topic: string) => {
 
 const clearDiscussionHistory = async () => {
   try {
-    await api.delete('/profile/discuss');
+    await profileApi.clearDiscussionHistory();
     chatMessages.value = [
       {
         role: 'assistant',
@@ -744,60 +731,36 @@ const clearDiscussionHistory = async () => {
   }
 };
 
+
 const loadAllData = async () => {
   loadingMovies.value = true;
-  try {
+    try {
     const [profileRes, moviesRes, chatRes] = await Promise.allSettled([
       profileApi.getProfile(),
       moviesApi.getUserMovies(),
-      api.get<DiscussMessage[]>('/profile/discuss'),
+      profileApi.getDiscussionHistory(),
     ]);
 
-    // 1. ОБРАБОТКА ПРОФИЛЯ
+
+
     if (profileRes.status === 'fulfilled' && profileRes.value) {
-      // Извлекаем сырые данные (с учётом axios res.data)
-      let raw: any = (profileRes.value as any)?.data !== undefined 
-        ? (profileRes.value as any).data 
-        : profileRes.value;
-
-      // ВОТ ЗДЕСЬ РЕШЕНИЕ: если пришёл массив — берём первый элемент!
-      const profile = Array.isArray(raw) ? raw[0] : raw;
-
+      const profile = Array.isArray(profileRes.value) ? profileRes.value[0] : profileRes.value;
       if (profile) {
         profileForm.display_name = profile.display_name || '';
         profileForm.bio = profile.bio || '';
         profileForm.favorite_genre = profile.favorite_genre || '';
-        profileForm.avatar_url = profile.avatar_url || profile.avatar || '';
-
-        if (profile.secret_question) {
-          securityForm.secret_question = profile.secret_question;
-        }
-
+        profileForm.avatar_url = profile.avatar_url || '';
         avatarLoadError.value = false;
       }
     }
 
-    // 2. ОБРАБОТКА ФИЛЬМОВ
-    if (moviesRes.status === 'fulfilled' && moviesRes.value) {
-      const rawMovies: any = (moviesRes.value as any)?.data !== undefined 
-        ? (moviesRes.value as any).data 
-        : moviesRes.value;
-
-      if (Array.isArray(rawMovies)) {
-        userMovies.value = rawMovies as ProfileMovie[];
-      }
+    if (moviesRes.status === 'fulfilled' && Array.isArray(moviesRes.value)) {
+      userMovies.value = moviesRes.value as ProfileMovie[];
     }
 
-    // 3. ОБРАБОТКА ИСТОРИИ ЧАТА
-    if (chatRes.status === 'fulfilled' && chatRes.value) {
-      const rawChat: any = (chatRes.value as any)?.data !== undefined 
-        ? (chatRes.value as any).data 
-        : chatRes.value;
-
-      if (Array.isArray(rawChat) && rawChat.length > 0) {
-        chatMessages.value = rawChat;
-        await scrollChatToBottom();
-      }
+    if (chatRes.status === 'fulfilled' && Array.isArray(chatRes.value) && chatRes.value.length > 0) {
+      chatMessages.value = chatRes.value;
+      await scrollChatToBottom();
     }
   } catch (err) {
     console.error('Ошибка при инициализации профиля:', err);
@@ -805,6 +768,7 @@ const loadAllData = async () => {
     loadingMovies.value = false;
   }
 };
+
 
 const savingProfile = ref(false);
 const profileMessage = ref('');
@@ -823,7 +787,7 @@ const saveProfileInfo = async () => {
       isEditingProfile.value = false;
     }, 1200);
   } catch (err: any) {
-    profileError.value = err?.response?.data?.error || err?.message || 'Ошибка сохранения досье';
+    profileError.value = err?.message || 'Ошибка сохранения досье';
   } finally {
     savingProfile.value = false;
   }
@@ -868,11 +832,7 @@ const saveSecurity = async () => {
       isEditingSecurity.value = false;
     }, 1500);
   } catch (err: any) {
-    securityError.value =
-      err?.response?.data?.error ||
-      err?.response?.data?.message ||
-      err.message ||
-      'Ошибка обновления';
+    securityError.value = err?.message || 'Ошибка обновления';
   } finally {
     savingSecurity.value = false;
   }
@@ -883,7 +843,7 @@ const changeLatestStatus = async (newStatus: 'watching' | 'watched') => {
   updatingLatestStatus.value = true;
   try {
     await moviesApi.updateStatus({
-      movies_id: latestActiveMovie.value.movies_id,
+      movies_id: String(latestActiveMovie.value.movies_id),
       users_id: user.value.users_id,
       status: newStatus,
     });

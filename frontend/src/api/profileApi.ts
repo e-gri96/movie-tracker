@@ -11,6 +11,13 @@ export interface UserProfile {
     updated_at?: string;
 }
 
+export interface DiscussMessage {
+    id?: number;
+    role: 'user' | 'assistant';
+    content: string;
+    created_at?: string;
+}
+
 export const profileApi = {
     getProfile: () => api.get<UserProfile>('/profile'),
     updateProfile: (payload: {
@@ -24,4 +31,8 @@ export const profileApi = {
         secret_question?: string;
         secret_answer?: string;
     }) => api.put<{ message: string }>('/profile/security', payload),
+    getDiscussionHistory: () => api.get<DiscussMessage[]>('/profile/discuss'),
+    discussMovie: (payload: { message: string }) =>
+        api.post<{ reply: string; message?: DiscussMessage }>('/profile/discuss', payload),
+    clearDiscussionHistory: () => api.delete<{ message: string }>('/profile/discuss'),
 };
