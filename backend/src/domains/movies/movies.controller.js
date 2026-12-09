@@ -8,6 +8,8 @@ import {
   setMovieRecommendationService,
   getUserRatingsService,
   getRecommendedMoviesService,
+  getPersonalPicksService,
+  dismissPersonalPickService
 } from './movies.service.js';
 
 export const getAllMoviesController = async (req, res, next) => {
@@ -125,6 +127,32 @@ export const getRecommendedMoviesController = async (req, res, next) => {
   try {
     const rows = await getRecommendedMoviesService();
     return res.status(200).json(rows);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getPersonalPicksController = async (req, res, next) => {
+  try {
+    const users_id = req.user?.users_id;
+    if (!users_id) return res.status(401).json({ error: 'Требуется авторизация' });
+
+    const picks = await getPersonalPicksService(users_id);
+    return res.status(200).json(picks);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const dismissPersonalPickController = async (req, res, next) => {
+  try {
+    const users_id = req.user?.users_id;
+    const movies_id = String(req.params.id || '').trim();
+    if (!users_id) return res.status(401).json({ error: 'Требуется авторизация' });
+    if (!movies_id) return res.status(400).json({ error: 'Не указан ID фильма' });
+
+    const updatedPicks = await dismissPersonalPickService({ users_id, movies_id });
+    return res.status(200).json(updatedPicks);
   } catch (error) {
     next(error);
   }

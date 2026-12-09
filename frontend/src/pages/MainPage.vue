@@ -1,5 +1,5 @@
 <template>
-    <div class="main-page" @mousemove="handleMouseMove">
+    <div class="main-page" @mousemove="handleMouseMove" @scroll="handlePageScroll">
         <Transition name="projector-boot">
             <section v-if="!isIntroActive" class="cinema-center-stage">
                 <!-- CANVAS: СВЕТОВОЙ КОНУС ПРОЕКТОРА, ОТБЛЕСК НА ПОЛУ ЗАЛА И ТОНКАЯ ПЫЛЬ -->
@@ -318,15 +318,163 @@
                         </div>
                     </template>
                 </div>
+
+                <!-- АНИМИРОВАННЫЙ ИНДИКАТОР СКРОЛЛА ВНИЗ (СПРАВА) -->
+                <button
+                    v-if="isAuthenticated"
+                    type="button"
+                    class="scroll-down-hint"
+                    :class="{ 'is-hidden': isScrolledDown }"
+                    aria-label="Перейти к персональной подборке"
+                    @click="scrollToPersonalPicks"
+                >
+                    <span class="scroll-down-glow" />
+                    <span class="scroll-down-label">ДЛЯ ВАС</span>
+                    <div class="scroll-chevrons-stack">
+                        <svg class="scroll-chevron chev-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                        <svg class="scroll-chevron chev-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                    </div>
+                </button>
+
             </section>
         </Transition>
+
+            <!-- ============================================================
+             НИЖНЯЯ СЕКЦИЯ (ПРИ СКРОЛЛЕ): ПЕРСОНАЛЬНАЯ ПОДБОРКА ПО ВКУСАМ
+             ============================================================ -->
+            <section
+            v-if="!isIntroActive && isAuthenticated"
+            ref="personalPicksSectionRef"
+            class="personal-picks-section"
+            >
+                <div class="personal-picks-container">
+                    <header class="personal-picks-header">
+                        <div>
+                            <span class="picks-eyebrow">NEURAL TASTE VECTOR // FOR YOU</span>
+                            <h2 class="picks-title">Подобрано специально для вас</h2>
+                            <p class="picks-subtitle">
+                                Анализ ваших оценок, жанров и сюжетов библиотеки · Просмотренные фильмы автоматически сменяются новыми
+                            </p>
+                        </div>
+                    </header>
+
+                                    <!-- Скелетоны на весь блок показываем ТОЛЬКО при самой первой загрузке, когда карточек ещё нет -->
+                <div v-if="loadingPersonalPicks && !personalPicks.length" class="picks-loading-grid">
+                    <div v-for="n in 20" :key="n" class="pick-skeleton-card" />
+                </div>
+
+                <div v-else-if="personalPicks.length" class="personal-picks-grid">
+                    <article
+                        v-for="pick in personalPicks"
+                        :key="pick.pick_id || pick.movies_id"
+                        class="personal-pick-card"
+                        :class="{ 'is-replacing': dismissingPickIds.includes(pick.movies_id) }"
+                    >
+                        <div v-if="dismissingPickIds.includes(pick.movies_id)" class="pick-replacing-overlay">
+                            <span class="pick-replacing-spinner" />
+                            <span class="pick-replacing-text">Подбираем замену...</span>
+                        </div>
+
+                        <div class="pick-poster-wrap">
+                            <img
+                                v-if="pick.poster"
+                                :src="pick.poster"
+                                :alt="pick.title"
+                                class="pick-poster"
+                            />
+                            <div v-else class="pick-poster is-empty">🎬</div>
+
+                            <button
+                                type="button"
+                                class="pick-dismiss-btn"
+                                title="Не интересно — заменить фильм"
+                                :disabled="dismissingPickIds.includes(pick.movies_id)"
+                                @click="handleDismissPick(pick.movies_id)"
+                            >
+                                ✕
+                            </button>
+
+                            <span v-if="pick.year" class="pick-year-badge">{{ pick.year }}</span>
+                        </div>
+
+                        <div class="pick-body">
+                            <h3 class="pick-title">{{ pick.title }}</h3>
+
+                            <div v-if="pick.genres?.length" class="pick-genres">
+                                <span v-for="g in pick.genres.slice(0, 3)" :key="g" class="pick-genre-tag">
+                                    {{ g }}
+                                </span>
+                            </div>
+
+                            <p v-if="pick.reason" class="pick-reason">
+                                ✦ {{ pick.reason }}
+                            </p>
+
+                            <div class="pick-actions">
+                                <button
+                                    type="button"
+                                    class="pick-add-btn"
+                                    :disabled="
+                                        isPickInLibrary(pick.title) ||
+                                        savingPickId === pick.movies_id ||
+                                        dismissingPickIds.includes(pick.movies_id)
+                                    "
+                                    @click="handleAddPickToLibrary(pick)"
+                                >
+                                    {{
+                                        isPickInLibrary(pick.title)
+                                            ? '✓ В библиотеке'
+                                            : savingPickId === pick.movies_id
+                                            ? 'Добавление...'
+                                            : '+ В библиотеку'
+                                    }}
+                                </button>
+
+                                <a
+                                    v-if="pick.link"
+                                    :href="pick.link"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="pick-link-btn"
+                                    title="Открыть на кинопортале"
+                                >
+                                    ↗
+                                </a>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- Одиночные слоты дозагрузки (например, когда 1-2 фильма отметили просмотренными) -->
+                    <div
+                        v-for="n in missingPicksCount"
+                        :key="`pending-slot-${n}`"
+                        class="pick-skeleton-card is-slot-refill"
+                    >
+                        <span class="pick-replacing-spinner" />
+                        <span class="pick-replacing-text">Обновляем слот...</span>
+                    </div>
+                </div>
+
+
+                </div>
+            </section>
     </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { moviesApi, type CatalogMovie, type RecommendedMovie, type UserMovie } from '@/api/moviesApi';
+import {
+    moviesApi,
+    type CatalogMovie,
+    type PersonalPickMovie,
+    type RecommendedMovie,
+    type UserMovie,
+} from '@/api/moviesApi';
 import { useAuth } from '@/composables/useAuth';
 import { useIntroState } from '@/composables/useIntroState';
 import AiOracleBall from '@/components/AiOracleBall.vue';
@@ -341,6 +489,25 @@ let slideTimer: number | null = null;
 let timecodeTimer: number | null = null;
 let thoughtTimer: number | null = null;
 
+const personalPicksSectionRef = ref<HTMLElement | null>(null);
+
+const isScrolledDown = ref(false);
+
+const handlePageScroll = (event?: Event) => {
+    const target = event?.target as HTMLElement | null;
+    const containerScroll = target && typeof target.scrollTop === 'number' ? target.scrollTop : 0;
+    const windowScroll = window.scrollY || document.documentElement.scrollTop || 0;
+    isScrolledDown.value = Math.max(containerScroll, windowScroll) > 120;
+};
+
+const scrollToPersonalPicks = () => {
+    personalPicksSectionRef.value?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+    });
+};
+
+
 const tilt = ref({ x: 0, y: 0 });
 const currentIndex = ref(0);
 const guestSlideIndex = ref(0);
@@ -353,6 +520,15 @@ const recommendedMovies = ref<RecommendedMovie[]>([]);
 const recommendedIndex = ref(0);
 const isSavingRecommended = ref(false);
 const recentlySavedTitles = ref<string[]>([]);
+
+const personalPicks = ref<PersonalPickMovie[]>([]);
+const loadingPersonalPicks = ref(false);
+const savingPickId = ref<string | null>(null);
+const dismissingPickIds = ref<string[]>([]);
+
+const getPicksCacheKey = () =>
+    user.value?.users_id ? `movie-tracker-personal-picks-${user.value.users_id}` : '';
+
 
 const currentRecommendedMovie = computed<RecommendedMovie | null>(
     () => recommendedMovies.value[recommendedIndex.value] ?? recommendedMovies.value[0] ?? null
@@ -671,85 +847,216 @@ const startBeamAnimation = () => {
         const floorGrad = ctx.createRadialGradient(cx, floorY, 20, cx, floorY, 340);
         floorGrad.addColorStop(0, `rgba(145, 215, 255, ${0.12 * flicker})`);
         floorGrad.addColorStop(0.5, `rgba(155, 105, 255, ${0.05 * flicker})`);
-floorGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-ctx.save();
-ctx.translate(cx, floorY);
-ctx.scale(1.4, 0.22);
-ctx.fillStyle = floorGrad;
-ctx.beginPath();
-ctx.arc(0, 0, 320, 0, Math.PI * 2);
-ctx.fill();
-ctx.restore();
-for (const m of motes) {
-m.phase += m.speed;
-m.x += m.vx + Math.sin(t * 0.8 + m.phase) * 0.14;
-m.y += m.vy;
-if (m.y < cy - 180) {
-m.y = cy + 170;
-m.x = cx + (Math.random() - 0.5) * 660;
-}
-const normDist = Math.hypot((m.x - cx) / 360, (m.y - cy) / 200);
-const edgeFade = Math.max(0, 1 - Math.pow(normDist, 1.7));
-const twinkle = 0.3 + 0.7 * Math.sin(m.phase);
-const alpha = edgeFade * twinkle * 0.72;
-if (alpha <= 0.01) continue;
-const rgb = m.isViolet ? '210, 175, 255' : '195, 248, 255';
-ctx.fillStyle = `rgba(${rgb}, ${alpha})`;
-ctx.beginPath();
-ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
-ctx.fill();
-}
-ctx.restore();
-beamRafId = requestAnimationFrame(renderAtmosphere);
+        floorGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.save();
+        ctx.translate(cx, floorY);
+        ctx.scale(1.4, 0.22);
+        ctx.fillStyle = floorGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 320, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        for (const m of motes) {
+        m.phase += m.speed;
+        m.x += m.vx + Math.sin(t * 0.8 + m.phase) * 0.14;
+        m.y += m.vy;
+        if (m.y < cy - 180) {
+        m.y = cy + 170;
+        m.x = cx + (Math.random() - 0.5) * 660;
+    }
+
+    const normDist = Math.hypot((m.x - cx) / 360, (m.y - cy) / 200);
+    const edgeFade = Math.max(0, 1 - Math.pow(normDist, 1.7));
+    const twinkle = 0.3 + 0.7 * Math.sin(m.phase);
+    const alpha = edgeFade * twinkle * 0.72;
+
+    if (alpha <= 0.01) continue;
+        const rgb = m.isViolet ? '210, 175, 255' : '195, 248, 255';
+        ctx.fillStyle = `rgba(${rgb}, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.restore();
+    beamRafId = requestAnimationFrame(renderAtmosphere);
 };
+
 renderAtmosphere();
 };
+
 watch(
-() => isIntroActive.value,
-(intro) => {
-if (!intro) {
-requestAnimationFrame(() => startBeamAnimation());
-}
-}
+    () => isIntroActive.value,
+    (intro) => {
+    if (!intro) {
+    requestAnimationFrame(() => startBeamAnimation());
+    }
+    }
 );
 watch(
-() => isAuthenticated.value,
-async () => {
-await loadCatalog();
-resetAutoPlay();
-}
+    () => isAuthenticated.value,
+    async () => {
+        await loadCatalog();
+        await loadPersonalPicks();
+        resetAutoPlay();
+    }
 );
 const formatGenres = (raw: unknown): string => {
-if (Array.isArray(raw)) return raw.join(', ');
-if (typeof raw === 'string') {
-try {
-const parsed = JSON.parse(raw);
-if (Array.isArray(parsed)) return parsed.join(', ');
-} catch {
-return raw;
-}
-}
-return '';
+    if (Array.isArray(raw)) return raw.join(', ');
+    if (typeof raw === 'string') {
+    try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.join(', ');
+        } catch {
+            return raw;
+        }
+    }
+    return '';
 };
+
+const isPickInLibrary = (title: string) => {
+    const clean = String(title || '').trim().toLowerCase();
+    if (!clean) return false;
+    return (
+        recentlySavedTitles.value.includes(clean) ||
+        userPersonalMovies.value.some((m) => String(m.title || '').trim().toLowerCase() === clean)
+    );
+};
+
+const handleAddPickToLibrary = async (pick: PersonalPickMovie) => {
+    if (!user.value?.users_id || !pick?.movies_id || isPickInLibrary(pick.title)) return;
+    savingPickId.value = pick.movies_id;
+    try {
+        await moviesApi.addToWatchHistory({
+            movies_id: String(pick.movies_id),
+            users_id: user.value.users_id,
+            status: 'planned',
+        });
+        recentlySavedTitles.value.push(String(pick.title || '').trim().toLowerCase());
+        const updatedUserMovies = await moviesApi.getUserMovies();
+        if (Array.isArray(updatedUserMovies)) {
+            userPersonalMovies.value = updatedUserMovies;
+        }
+    } finally {
+        savingPickId.value = null;
+    }
+};
+
+const missingPicksCount = computed(() => {
+    if (!loadingPersonalPicks.value) return 0;
+    if (personalPicks.value.length === 0) return 0;
+    return Math.max(0, 20 - personalPicks.value.length);
+});
+
+const restoreCachedPicks = () => {
+    const key = getPicksCacheKey();
+    if (!key) return;
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        const cached = JSON.parse(raw);
+        if (Array.isArray(cached) && cached.length > 0) {
+            // Сразу выкидываем из кэша фильмы, которые уже отмечены просмотренными в userPersonalMovies
+            const watchedTitles = new Set(
+                userPersonalMovies.value
+                    .filter((m) => String(m.status || '').toLowerCase() === 'watched')
+                    .map((m) => String(m.title || '').trim().toLowerCase())
+            );
+            personalPicks.value = cached.filter(
+                (p: PersonalPickMovie) => !watchedTitles.has(String(p.title || '').trim().toLowerCase())
+            );
+        }
+    } catch {
+        // ignore
+    }
+};
+
+const savePicksToCache = (picks: PersonalPickMovie[]) => {
+    const key = getPicksCacheKey();
+    if (!key) return;
+    try {
+        localStorage.setItem(key, JSON.stringify(picks));
+    } catch {
+        // ignore
+    }
+};
+
+const loadPersonalPicks = async () => {
+    if (!isAuthenticated.value) {
+        personalPicks.value = [];
+        return;
+    }
+
+    // Мгновенно восстанавливаем оставшиеся карточки из кэша, чтобы при возврате после просмотра
+    // не мигал весь блок, а пустым светился только 1 заменяемый слот
+    restoreCachedPicks();
+    loadingPersonalPicks.value = true;
+
+    try {
+        const picks = await moviesApi.getPersonalPicks();
+        const validPicks = Array.isArray(picks) ? picks : [];
+        personalPicks.value = validPicks;
+        savePicksToCache(validPicks);
+    } catch {
+        if (!personalPicks.value.length) {
+            personalPicks.value = [];
+        }
+    } finally {
+        loadingPersonalPicks.value = false;
+    }
+};
+
+const handleDismissPick = async (movieId: string) => {
+    const targetId = String(movieId || '').trim();
+    if (!targetId || dismissingPickIds.value.includes(targetId)) return;
+
+    dismissingPickIds.value = [...dismissingPickIds.value, targetId];
+    try {
+        const updated = await moviesApi.dismissPersonalPick(targetId);
+        // Обновляем список только когда завершились все параллельные удаления,
+        // чтобы не затереть карточку, которая ещё в процессе замены
+        dismissingPickIds.value = dismissingPickIds.value.filter((id) => id !== targetId);
+
+        if (Array.isArray(updated)) {
+            if (dismissingPickIds.value.length === 0) {
+                personalPicks.value = updated;
+                savePicksToCache(updated);
+            } else {
+                // Пока другие карточки ещё удаляются — просто убираем текущую и оставляем остальные на месте
+                const remaining = personalPicks.value.filter((p) => String(p.movies_id) !== targetId);
+                personalPicks.value = remaining;
+            }
+        }
+    } catch {
+        dismissingPickIds.value = dismissingPickIds.value.filter((id) => id !== targetId);
+    }
+};
+
+
 onMounted(async () => {
-await loadCatalog();
-resetAutoPlay();
-timecodeTimer = window.setInterval(() => {
-frameCounter.value += 1;
-}, 1000 / 24);
-thoughtTimer = window.setInterval(() => {
-thoughtIndex.value += 1;
-}, 6000);
-if (!isIntroActive.value) {
-startBeamAnimation();
-}
+    window.addEventListener('scroll', handlePageScroll, { passive: true });
+    await loadCatalog();
+    await loadPersonalPicks();
+    resetAutoPlay();
+    timecodeTimer = window.setInterval(() => {
+        frameCounter.value += 1;
+    }, 1000 / 24);
+    thoughtTimer = window.setInterval(() => {
+        thoughtIndex.value += 1;
+    }, 6000);
+    if (!isIntroActive.value) {
+        startBeamAnimation();
+    }
 });
+
 onUnmounted(() => {
-if (beamRafId) cancelAnimationFrame(beamRafId);
-if (slideTimer) window.clearInterval(slideTimer);
-if (timecodeTimer) window.clearInterval(timecodeTimer);
-if (thoughtTimer) window.clearInterval(thoughtTimer);
+    window.removeEventListener('scroll', handlePageScroll);
+    if (beamRafId) cancelAnimationFrame(beamRafId);
+    if (slideTimer) window.clearInterval(slideTimer);
+    if (timecodeTimer) window.clearInterval(timecodeTimer);
+    if (thoughtTimer) window.clearInterval(thoughtTimer);
 });
+
 
 </script>
 
@@ -757,20 +1064,23 @@ if (thoughtTimer) window.clearInterval(thoughtTimer);
 
 .main-page {
     width: 100%;
-    height: 100vh;
+    min-height: 100vh;
     background: transparent;
     position: relative;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .cinema-center-stage {
     position: relative;
     width: 100%;
-    height: 100%;
+    height: 100vh;
+    min-height: 100vh;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1596,6 +1906,486 @@ width: min(640px, 88vw);
 @media (max-width: 820px) {
     .floating-prompts-layer,
     .hall-telemetry-bar {
+        display: none;
+    }
+}
+
+
+/* ============================================================
+   НИЖНЯЯ ВИТРИНА: ПЕРСОНАЛЬНЫЕ ПОДБОРКИ ПО ВКУСАМ
+   ============================================================ */
+.personal-picks-section {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    padding: 36px 40px 120px;
+    box-sizing: border-box;
+    display: flex;
+    justify-content: center;
+    background: linear-gradient(180deg, transparent 0%, rgba(6, 10, 22, 0.72) 18%, rgba(6, 10, 22, 0.88) 100%);
+}
+
+.personal-picks-container {
+    width: 100%;
+    max-width: 1360px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.personal-picks-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.picks-eyebrow {
+    display: block;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: #00f2fe;
+    margin-bottom: 6px;
+}
+
+.picks-title {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: linear-gradient(90deg, #dff6ff 0%, #ffffff 55%, #cbb6ff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.picks-subtitle {
+    margin: 6px 0 0;
+    font-size: 0.84rem;
+    color: rgba(215, 228, 248, 0.65);
+}
+
+.personal-picks-grid,
+.picks-loading-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.pick-skeleton-card {
+    height: 390px;
+    border-radius: 18px;
+    background: linear-gradient(145deg, rgba(14, 22, 42, 0.55), rgba(22, 16, 44, 0.65));
+    border: 1px solid rgba(145, 185, 255, 0.15);
+    animation: miniOrbPulse 1.6s ease-in-out infinite alternate;
+}
+
+.personal-pick-card {
+    border-radius: 18px;
+    background: linear-gradient(155deg, rgba(12, 20, 42, 0.82), rgba(24, 14, 46, 0.88));
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(155, 195, 255, 0.24);
+    box-shadow: 0 16px 38px rgba(4, 6, 18, 0.62);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.personal-pick-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(0, 242, 254, 0.55);
+    box-shadow: 0 22px 46px rgba(4, 6, 18, 0.75), 0 0 26px rgba(0, 242, 254, 0.16);
+}
+
+.pick-poster-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 2 / 2.7;
+    background: rgba(8, 12, 26, 0.85);
+    overflow: hidden;
+}
+
+.pick-poster {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.pick-poster.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+}
+
+.pick-dismiss-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(8, 12, 24, 0.78);
+    backdrop-filter: blur(8px);
+    color: rgba(235, 245, 255, 0.82);
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+
+.pick-dismiss-btn:hover:not(:disabled) {
+    border-color: #ff9aa8;
+    color: #ff9aa8;
+    background: rgba(30, 12, 24, 0.92);
+}
+
+.pick-year-badge {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(8, 12, 24, 0.82);
+    border: 1px solid rgba(155, 195, 255, 0.3);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #9beeff;
+}
+
+.pick-body {
+    padding: 14px 16px 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pick-title {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #ffffff;
+}
+
+.pick-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.pick-genre-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 600;
+    color: #d6e8ff;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(165, 195, 255, 0.2);
+}
+
+.pick-reason {
+    margin: 2px 0 4px;
+    font-size: 0.77rem;
+    line-height: 1.45;
+    color: rgba(215, 232, 255, 0.82);
+}
+
+.pick-actions {
+    margin-top: auto;
+    padding-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pick-add-btn {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(0, 242, 254, 0.22), rgba(155, 95, 255, 0.3));
+    border: 1px solid rgba(185, 210, 255, 0.45);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.22s ease;
+}
+
+.pick-add-btn:hover:not(:disabled) {
+    border-color: #ffffff;
+    box-shadow: 0 0 18px rgba(0, 242, 254, 0.32);
+}
+
+.pick-add-btn:disabled {
+    opacity: 0.78;
+    cursor: default;
+    border-color: rgba(110, 231, 183, 0.45);
+    color: #9ef5d2;
+}
+
+.pick-link-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(155, 195, 255, 0.28);
+    color: #9beeff;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+
+.pick-link-btn:hover {
+    border-color: #ffffff;
+    color: #ffffff;
+}
+
+/* Состояние замены конкретной карточки (по клику на ✕) */
+.personal-pick-card {
+    position: relative;
+}
+
+.personal-pick-card.is-replacing {
+    border-color: #00f2fe;
+    box-shadow:
+        0 0 28px rgba(0, 242, 254, 0.55),
+        0 0 52px rgba(165, 105, 255, 0.42),
+        inset 0 0 24px rgba(0, 242, 254, 0.22);
+    animation: pickNeonPulse 1.2s ease-in-out infinite alternate;
+    pointer-events: none;
+}
+
+.pick-replacing-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: linear-gradient(155deg, rgba(10, 18, 38, 0.78), rgba(26, 14, 48, 0.86));
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.pick-replacing-spinner {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid rgba(0, 242, 254, 0.25);
+    border-top-color: #00f2fe;
+    border-right-color: #c49bff;
+    box-shadow: 0 0 16px rgba(0, 242, 254, 0.55);
+    animation: spinMiniOrb 0.9s linear infinite;
+}
+
+.pick-replacing-text {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #9beeff;
+    text-shadow: 0 0 10px rgba(0, 242, 254, 0.65);
+}
+
+.pick-skeleton-card.is-slot-refill {
+    height: auto;
+    min-height: 390px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    border-color: rgba(0, 242, 254, 0.35);
+    box-shadow: 0 0 22px rgba(0, 242, 254, 0.15);
+}
+
+@keyframes pickNeonPulse {
+    0% {
+        border-color: rgba(0, 242, 254, 0.65);
+        box-shadow: 0 0 22px rgba(0, 242, 254, 0.35), 0 0 40px rgba(165, 105, 255, 0.25);
+    }
+    100% {
+        border-color: #ffffff;
+        box-shadow: 0 0 36px rgba(0, 242, 254, 0.75), 0 0 64px rgba(175, 110, 255, 0.55);
+    }
+}
+
+
+@media (max-width: 1280px) {
+    .personal-picks-grid,
+    .picks-loading-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 820px) {
+    .personal-picks-section {
+        padding: 24px 20px 100px;
+    }
+    .personal-picks-grid,
+    .picks-loading-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .personal-picks-grid,
+    .picks-loading-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============================================================
+   ИНДИКАТОР СКРОЛЛА ВНИЗ (НЕОНОВАЯ КАПСУЛА СПРАВА)
+   ============================================================ */
+.scroll-down-hint {
+    position: absolute;
+    right: 40px;
+    bottom: 42px;
+    z-index: 7;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(12, 22, 46, 0.82), rgba(28, 16, 54, 0.88));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(110, 225, 255, 0.55);
+    box-shadow:
+        0 10px 28px rgba(4, 6, 18, 0.65),
+        0 0 22px rgba(0, 242, 254, 0.35),
+        0 0 38px rgba(165, 105, 255, 0.25),
+        inset 0 0 14px rgba(0, 242, 254, 0.16);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #ffffff;
+    cursor: pointer;
+    overflow: hidden;
+    animation: scrollPillBounce 2.4s cubic-bezier(0.36, 0, 0.66, 1) infinite;
+    transition:
+        opacity 0.35s ease,
+        transform 0.35s ease,
+        border-color 0.25s ease,
+        box-shadow 0.25s ease,
+        background 0.25s ease;
+}
+
+.scroll-down-hint:hover {
+    animation-play-state: paused;
+    transform: translateY(-2px) scale(1.05);
+    border-color: #ffffff;
+    background: linear-gradient(135deg, rgba(18, 34, 68, 0.94), rgba(40, 20, 72, 0.94));
+    box-shadow:
+        0 14px 34px rgba(4, 6, 18, 0.75),
+        0 0 32px rgba(0, 242, 254, 0.65),
+        0 0 54px rgba(175, 110, 255, 0.45),
+        inset 0 0 18px rgba(255, 255, 255, 0.25);
+}
+
+.scroll-down-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 20%, rgba(0, 242, 254, 0.28) 50%, transparent 80%);
+    transform: translateX(-120%);
+    animation: scrollShimmer 3.2s ease-in-out infinite;
+    pointer-events: none;
+}
+
+.scroll-down-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    background: linear-gradient(90deg, #9beeff 0%, #ffffff 55%, #d6bfff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 8px rgba(0, 242, 254, 0.5));
+}
+
+.scroll-chevrons-stack {
+    position: relative;
+    width: 18px;
+    height: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.scroll-chevron {
+    position: absolute;
+    width: 17px;
+    height: 17px;
+    color: #00f2fe;
+    filter: drop-shadow(0 0 6px #00f2fe) drop-shadow(0 0 12px #b48eff);
+}
+
+.chev-1 {
+    top: -1px;
+    animation: chevronCascade 1.6s ease-in-out infinite;
+}
+
+.chev-2 {
+    top: 5px;
+    color: #d6bfff;
+    animation: chevronCascade 1.6s ease-in-out 0.28s infinite;
+}
+
+.scroll-down-hint.is-hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(14px) scale(0.92);
+    animation-play-state: paused;
+}
+
+@keyframes scrollPillBounce {
+    0%, 100% {
+        transform: translateY(0);
+    }
+    45% {
+        transform: translateY(6px);
+    }
+    65% {
+        transform: translateY(-2px);
+    }
+}
+
+@keyframes chevronCascade {
+    0%, 100% {
+        opacity: 0.25;
+        transform: translateY(-2px);
+    }
+    50% {
+        opacity: 1;
+        transform: translateY(3px);
+    }
+}
+
+@keyframes scrollShimmer {
+    0%, 40% {
+        transform: translateX(-120%);
+    }
+    100% {
+        transform: translateX(120%);
+    }
+}
+
+@media (max-width: 820px) {
+    .scroll-down-hint {
         display: none;
     }
 }

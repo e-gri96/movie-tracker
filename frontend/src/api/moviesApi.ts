@@ -43,6 +43,20 @@ export interface RecommendedMovie {
   users_id?: string;
 }
 
+export interface PersonalPickMovie {
+  pick_id: string;
+  movies_id: string;
+  poster: string | null;
+  title: string;
+  year: number;
+  genres: string[];
+  link: string | null;
+  comment: string | null;
+  reason: string | null;
+  pick_status: 'active' | 'watched' | 'dismissed';
+}
+
+
 export const moviesApi = {
   getUserMovies: () => api.get<UserMovie[]>('/movies'),
   addMovie: (payload: {
@@ -110,4 +124,8 @@ export const moviesApi = {
       comment?: string | null;
     }>>('/movies/ratings'),
   getRecommendedMovies: () => api.get<RecommendedMovie[]>('/movies/recommended'),
+  getPersonalPicks: () => api.get<PersonalPickMovie[]>('/movies/personal-picks'),
+  dismissPersonalPick: (movieId: string) =>
+    api.patch<PersonalPickMovie[]>(`/movies/personal-picks/${movieId}/dismiss`, {}),
+
 };
