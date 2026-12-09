@@ -1,5 +1,5 @@
 <template>
-    <div class="main-page" @mousemove="handleMouseMove" @scroll="handlePageScroll">
+    <div ref="mainPageRef" class="main-page" @mousemove="handleMouseMove" @scroll="handlePageScroll">
         <Transition name="projector-boot">
             <section v-if="!isIntroActive" class="cinema-center-stage">
                 <!-- CANVAS: СВЕТОВОЙ КОНУС ПРОЕКТОРА, ОТБЛЕСК НА ПОЛУ ЗАЛА И ТОНКАЯ ПЫЛЬ -->
@@ -319,27 +319,6 @@
                     </template>
                 </div>
 
-                <!-- АНИМИРОВАННЫЙ ИНДИКАТОР СКРОЛЛА ВНИЗ (СПРАВА) -->
-                <button
-                    v-if="isAuthenticated"
-                    type="button"
-                    class="scroll-down-hint"
-                    :class="{ 'is-hidden': isScrolledDown }"
-                    aria-label="Перейти к персональной подборке"
-                    @click="scrollToPersonalPicks"
-                >
-                    <span class="scroll-down-glow" />
-                    <span class="scroll-down-label">ДЛЯ ВАС</span>
-                    <div class="scroll-chevrons-stack">
-                        <svg class="scroll-chevron chev-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                        <svg class="scroll-chevron chev-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                    </div>
-                </button>
-
             </section>
         </Transition>
 
@@ -462,6 +441,27 @@
 
                 </div>
             </section>
+
+            <!-- АНИМИРОВАННЫЙ ИНДИКАТОР СКРОЛЛА ВНИЗ (СПРАВА) -->
+            <button
+                v-if="!isIntroActive && isAuthenticated"
+                type="button"
+                class="scroll-down-hint"
+                :class="{ 'is-up-mode': isScrolledDown }"
+                :aria-label="isScrolledDown ? 'Вернуться наверх' : 'Перейти к персональной подборке'"
+                @click="handleScrollButtonClick"
+            >
+                <span class="scroll-down-glow" />
+                <span class="scroll-down-label">{{ isScrolledDown ? 'НАВЕРХ' : 'ДЛЯ ВАС' }}</span>
+                <div class="scroll-chevrons-stack">
+                    <svg class="scroll-chevron chev-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                    <svg class="scroll-chevron chev-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                </div>
+            </button>
     </div>
 </template>
 
@@ -500,11 +500,19 @@ const handlePageScroll = (event?: Event) => {
     isScrolledDown.value = Math.max(containerScroll, windowScroll) > 120;
 };
 
-const scrollToPersonalPicks = () => {
-    personalPicksSectionRef.value?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-    });
+const mainPageRef = ref<HTMLElement | null>(null);
+
+const handleScrollButtonClick = () => {
+    if (isScrolledDown.value) {
+        // Возврат в самый верх (поддерживаем скролл и контейнера, и окна)
+        mainPageRef.value?.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+        personalPicksSectionRef.value?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+        });
+    }
 };
 
 
@@ -2250,16 +2258,16 @@ width: min(640px, 88vw);
 }
 
 /* ============================================================
-   ИНДИКАТОР СКРОЛЛА ВНИЗ (НЕОНОВАЯ КАПСУЛА СПРАВА)
+   УМНАЯ ПЛАВАЮЩАЯ КНОПКА ПРОКРУТКИ (ДЛЯ ВАС ↓ <-> НАВЕРХ ↑)
    ============================================================ */
 .scroll-down-hint {
-    position: absolute;
+    position: fixed;
     right: 40px;
-    bottom: 42px;
-    z-index: 7;
+    bottom: 40px;
+    z-index: 900;
     padding: 10px 16px;
     border-radius: 999px;
-    background: linear-gradient(135deg, rgba(12, 22, 46, 0.82), rgba(28, 16, 54, 0.88));
+    background: linear-gradient(135deg, rgba(12, 22, 46, 0.85), rgba(28, 16, 54, 0.9));
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(110, 225, 255, 0.55);
@@ -2276,18 +2284,27 @@ width: min(640px, 88vw);
     overflow: hidden;
     animation: scrollPillBounce 2.4s cubic-bezier(0.36, 0, 0.66, 1) infinite;
     transition:
-        opacity 0.35s ease,
-        transform 0.35s ease,
-        border-color 0.25s ease,
-        box-shadow 0.25s ease,
-        background 0.25s ease;
+        border-color 0.3s ease,
+        box-shadow 0.3s ease,
+        background 0.3s ease,
+        transform 0.25s ease;
+}
+
+/* Фиолетово-неоновый акцент, когда кнопка в режиме «НАВЕРХ» */
+.scroll-down-hint.is-up-mode {
+    border-color: rgba(185, 140, 255, 0.65);
+    box-shadow:
+        0 10px 28px rgba(4, 6, 18, 0.72),
+        0 0 24px rgba(165, 105, 255, 0.42),
+        0 0 40px rgba(0, 242, 254, 0.22),
+        inset 0 0 14px rgba(165, 105, 255, 0.2);
 }
 
 .scroll-down-hint:hover {
     animation-play-state: paused;
     transform: translateY(-2px) scale(1.05);
     border-color: #ffffff;
-    background: linear-gradient(135deg, rgba(18, 34, 68, 0.94), rgba(40, 20, 72, 0.94));
+    background: linear-gradient(135deg, rgba(18, 34, 68, 0.95), rgba(40, 20, 72, 0.95));
     box-shadow:
         0 14px 34px rgba(4, 6, 18, 0.75),
         0 0 32px rgba(0, 242, 254, 0.65),
@@ -2324,6 +2341,12 @@ width: min(640px, 88vw);
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Плавный разворот стрелок на 180° вверх при скролле вниз */
+.scroll-down-hint.is-up-mode .scroll-chevrons-stack {
+    transform: rotate(180deg);
 }
 
 .scroll-chevron {
@@ -2345,50 +2368,6 @@ width: min(640px, 88vw);
     animation: chevronCascade 1.6s ease-in-out 0.28s infinite;
 }
 
-.scroll-down-hint.is-hidden {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(14px) scale(0.92);
-    animation-play-state: paused;
-}
-
-@keyframes scrollPillBounce {
-    0%, 100% {
-        transform: translateY(0);
-    }
-    45% {
-        transform: translateY(6px);
-    }
-    65% {
-        transform: translateY(-2px);
-    }
-}
-
-@keyframes chevronCascade {
-    0%, 100% {
-        opacity: 0.25;
-        transform: translateY(-2px);
-    }
-    50% {
-        opacity: 1;
-        transform: translateY(3px);
-    }
-}
-
-@keyframes scrollShimmer {
-    0%, 40% {
-        transform: translateX(-120%);
-    }
-    100% {
-        transform: translateX(120%);
-    }
-}
-
-@media (max-width: 820px) {
-    .scroll-down-hint {
-        display: none;
-    }
-}
 
 
 </style>
